@@ -1022,7 +1022,7 @@ files:
 
 portal:
   heading: "ProjectPortal"
-  description: "Connect ProjectPortal through an account of its own, never yours. Its key may make keys for the accounts it runs, and never signs anyone in. Only you can change that account or cut it off."
+  description: "Connect ProjectPortal through an account of its own, never yours. Its key may make keys for the accounts it runs. It signs nobody in, except you when you switch that on below. Only you can change that account or cut it off."
   name_label: "Account name"
   days_label: "Key lifetime (days)"
   connect_button: "Connect"
@@ -1033,6 +1033,10 @@ portal:
   never_expires: "Never expires"
   disconnect_button: "Disconnect"
   disconnect_confirm: "Disconnect ProjectPortal? Its keys stop working now, and so does every key and login link they made."
+  owner_sign_in_label: "Sign me in from ProjectPortal"
+  owner_sign_in_help: "Lets ProjectPortal's account make one-time, 15-minute login links for you, the owner, so Join and Open there sign you in here as yourself. Anyone who takes over ProjectPortal gets the same way in. Two-factor sign-in still asks for your code."
+  owner_sign_in_on: "ProjectPortal can sign you in."
+  owner_sign_in_off: "ProjectPortal can no longer sign you in."
 admin_keys:
   heading: "All API keys"
   description: "Every key in this app and who owns it. Revoke or delete one to cut off whatever is using it, right away."

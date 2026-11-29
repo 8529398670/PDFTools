@@ -599,7 +599,7 @@
             "type": "boolean"
           },
           "capabilities": {
-            "description": "The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions.",
+            "description": "The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, user_theme, owner_sign_in.",
             "items": {
               "type": "string"
             },
@@ -990,12 +990,17 @@
               "$ref": "#/components/schemas/APIKey"
             },
             "type": "array"
+          },
+          "signs_in_owner": {
+            "description": "Whether it may sign you, the owner, in (owner_sign_in).",
+            "type": "boolean"
           }
         },
         "required": [
           "display_name",
           "id",
-          "keys"
+          "keys",
+          "signs_in_owner"
         ],
         "type": "object"
       },
@@ -6811,6 +6816,105 @@
       },
       "x-feature": "sessions"
     },
+    "/api/admin/users/{user_id}/theme": {
+      "post": {
+        "description": "Put one theme (the Theme schema) on another account and make it the one it uses. It starts from the list the account sees now (its own, else the defaults, else the built-in ones), replaces the theme with the same id or adds it at the end (at most 40), and saves that as the account's own list. Only the owner does this to an admin, and nobody to the owner.",
+        "operationId": "post_api_admin_users_user_id_theme",
+        "parameters": [
+          {
+            "description": "The account's id, from GET /api/admin/users (admin_list_users over MCP).",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "theme": {
+                    "$ref": "#/components/schemas/Theme",
+                    "description": "The theme to put on the account and make its pick, in the Theme schema. One with the same id replaces it."
+                  }
+                },
+                "required": [
+                  "theme"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "theme_id": {
+                      "description": "The theme the account now uses.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "theme_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Give an account a theme",
+        "tags": [
+          "Admin"
+        ],
+        "x-required-role": "admin"
+      },
+      "x-feature": "appearance"
+    },
     "/api/api.json": {
       "get": {
         "operationId": "get_api_api_json",
@@ -12512,7 +12616,7 @@
     },
     "/api/owner/portal/connect": {
       "post": {
-        "description": "Makes the service account named name (ProjectPortal when left out) if there is none, and one admin key for it, lasting days (1-365), that may make keys for other accounts and never makes sign-in links. Answers with the key and its credential, shown only now: paste it into ProjectPortal as this app's admin key.",
+        "description": "Makes the service account named name (ProjectPortal when left out) if there is none, and one admin key for it, lasting days (1-365), that may make keys for other accounts and never makes sign-in links for other admins. owner_sign_in true also lets it sign you, the owner, in. Answers with the key and its credential, shown only now: paste it into ProjectPortal as this app's admin key.",
         "operationId": "post_api_owner_portal_connect",
         "requestBody": {
           "content": {
@@ -12536,6 +12640,13 @@
                     "maxLength": 80,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "owner_sign_in": {
+                    "description": "true lets the account sign you, the owner, in (owner_sign_in); false stops it. Left out: unchanged.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -12668,6 +12779,88 @@
       },
       "x-feature": "api_keys"
     },
+    "/api/owner/portal/owner-sign-in": {
+      "post": {
+        "description": "on true lets the service account user_id make one-time, 15-minute login links for you, the owner, so Join and Open in ProjectPortal sign you in as yourself. on false stops it. Links it already made still work until used or expired; Disconnect voids them.",
+        "operationId": "post_api_owner_portal_owner_sign_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "on": {
+                    "description": "true lets it make one-time login links for you; false stops it.",
+                    "type": "boolean"
+                  },
+                  "user_id": {
+                    "description": "The service account.",
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "on",
+                  "user_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Let ProjectPortal sign you in",
+        "tags": [
+          "Owner"
+        ],
+        "x-required-role": "owner"
+      },
+      "x-feature": "api_keys"
+    },
     "/api/owner/settings": {
       "get": {
         "operationId": "get_api_owner_settings",
@@ -12775,6 +12968,108 @@
         "x-required-role": "owner"
       },
       "x-feature": "settings"
+    },
+    "/api/portal/owner-login-link": {
+      "post": {
+        "description": "Only a service account's key, and only once the owner switched on \"Sign me in from ProjectPortal\" for that account (403 otherwise). Answers a login link for the owner that works once, for 15 minutes, and user_id, the owner's id here. Two-factor sign-in still asks for a code.",
+        "operationId": "post_api_portal_owner_login_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "expires_at": {
+                      "description": "null when it never expires.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "expires_in_seconds": {
+                      "description": "0 when it never expires.",
+                      "type": "integer"
+                    },
+                    "login_path": {
+                      "description": "Path of the login link. A credential: treat it like a password.",
+                      "type": "string"
+                    },
+                    "max_uses": {
+                      "description": "0 when unlimited.",
+                      "type": "integer"
+                    },
+                    "unlimited": {
+                      "type": "boolean"
+                    },
+                    "user_id": {
+                      "description": "The owner's account id here.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "expires_at",
+                    "expires_in_seconds",
+                    "login_path",
+                    "max_uses",
+                    "unlimited",
+                    "user_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "A login link for the owner, for ProjectPortal",
+        "tags": [
+          "Owner"
+        ],
+        "x-mcp-http": "ProjectPortal's own call: a way in as the owner is never an agent's tool.",
+        "x-required-role": "admin"
+      },
+      "x-feature": "api_keys"
     },
     "/api/ready": {
       "get": {

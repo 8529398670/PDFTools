@@ -3,7 +3,8 @@ owner connects from the API keys screen (or `manage portal-connect`), so the
 portal never holds the owner's key. It is an admin, and never the owner. It
 cannot be signed into (sign_in.start_sign_in_tx, login_tokens.issue_login_link);
 it has keys only, each one an admin key that may make keys (may_mint_keys)
-and never sign-in links. The ladder treats it as an admin, so only the owner
+and never sign-in links, except the owner's own when the owner switches on
+owner_sign_in (set_signs_in_owner, issue_owner_link). The ladder treats it as an admin, so only the owner
 acts on it: no other admin can cut the portal off. Revoking its keys
 (disconnect_portal) revokes everything they made, down the chain."""
 from __future__ import annotations
@@ -11,8 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.core.db import BUCKET_API_KEYS, BUCKET_USERS, Store
-from app.models import api_keys
-from app.models.users import KIND_SERVICE, ROLE_ADMIN, OwnerRequiredError, User, create_user_tx, get_user, list_users, may_act_on, owner_id_tx, valid_display_name
+from app.models import api_keys, login_tokens
+from app.models.users import KIND_SERVICE, ROLE_ADMIN, OwnerRequiredError, User, create_user_tx, get_owner_id, get_user, list_users, may_act_on, owner_id_tx, valid_display_name
 
 # The account Connect makes when no name is given.
 DEFAULT_PORTAL_NAME = "ProjectPortal"
@@ -21,6 +22,11 @@ DEFAULT_PORTAL_NAME = "ProjectPortal"
 class NotServiceError(Exception):
     def __init__(self) -> None:
         super().__init__("that account is not a service account")
+
+
+class OwnerSignInOffError(Exception):
+    def __init__(self) -> None:
+        super().__init__("the owner has not let this account sign them in: on the owner's API keys screen, switch on \"Sign me in from ProjectPortal\"")
 
 
 class BadPortalNameError(Exception):
@@ -87,3 +93,46 @@ def disconnect_portal(store: Store, actor_id: int | None, user_id: int) -> int |
             api_keys.revoke_api_key(store, key.id)
             revoked += 1
     return revoked
+
+
+def set_signs_in_owner(store: Store, actor_id: int | None, user_id: int, on: bool) -> bool:
+    """Let the service account user_id make one-time login links for the owner
+    (on), or stop it. Only the owner may (OwnerRequiredError); actor None is a
+    shell. NotServiceError for an account that is not a service account.
+    Returns False when there is no such account."""
+    with store.transaction() as tx:
+        owner_id = owner_id_tx(tx)
+        if owner_id is None or (actor_id is not None and actor_id != owner_id):
+            raise OwnerRequiredError()
+        record = tx.get(BUCKET_USERS, user_id)
+        if record is None:
+            return False
+        user = User.from_record(record)
+        if not user.is_service:
+            raise NotServiceError()
+        user.signs_in_owner = on
+        tx.put(BUCKET_USERS, user_id, user.to_record())
+    return True
+
+
+def issue_owner_link(store: Store, service_id: int, minted_by_key: str) -> tuple[str, dict, int]:
+    """The owner's one-time login link, 15 minutes, made for the service
+    account service_id through its key minted_by_key, so revoking that key
+    voids the link and signs out what it signed in. The owner must have let
+    that account (signs_in_owner): OwnerSignInOffError otherwise, and
+    NotServiceError for an account that is not a service account. Two-factor
+    sign-in, when on, still asks the owner for a code. Returns (credential,
+    link info, the owner's id)."""
+    service = get_user(store, service_id)
+    if service is None or not service.is_service:
+        raise NotServiceError()
+    if not service.signs_in_owner or service.disabled:
+        raise OwnerSignInOffError()
+    owner_id = get_owner_id(store)
+    if owner_id is None:
+        raise OwnerSignInOffError()
+    # No actor: the owner allowed this, so the ladder (nobody acts on the
+    # owner) does not apply, as it does not for a shell.
+    options = login_tokens.LinkOptions(max_uses=1, ttl_seconds=api_keys.KEY_LOGIN_LINK_TTL_SECONDS, minted_by_key=minted_by_key)
+    credential, info = login_tokens.issue_login_link(store, owner_id, options)
+    return credential, info, owner_id
