@@ -13,6 +13,7 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 - [API keys](#api-keys)
 - [Files](#files)
 - [Admin](#admin)
+- [Invite links](#invite-links)
 - [Owner](#owner)
 - [Monitoring](#monitoring)
 - [Actions](#actions)
@@ -48,6 +49,7 @@ An error reply is a JSON object whose `error` says what went wrong.
 | POST | [`/api/account/login-link`](#post-apiaccountlogin-link) | A login link for yourself | browser session or API key, anyone signed in |
 | POST | [`/api/account/login-link/cancel`](#post-apiaccountlogin-linkcancel) | Stop your own login link working | browser session or API key, anyone signed in |
 | POST | [`/api/account/pdf-links`](#post-apiaccountpdf-links) | Choose what PDF links do | browser session or API key, anyone signed in |
+| POST | [`/api/account/pin`](#post-apiaccountpin) | Set or clear your PIN | browser session only, anyone signed in |
 | POST | [`/api/account/rename`](#post-apiaccountrename) | Rename your account | browser session or API key, anyone signed in |
 | GET | [`/api/account/sessions`](#get-apiaccountsessions) | Your signed-in devices | browser session or API key, anyone signed in |
 | POST | [`/api/account/sessions/revoke-others`](#post-apiaccountsessionsrevoke-others) | Sign out every other device | browser session or API key, anyone signed in |
@@ -146,6 +148,29 @@ Choose what a PDF link does on every screen: open (the default) shows it in a ne
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 | `pdf_links` | string | yes | one of `open`, `download` |  |
+
+### POST /api/account/pin
+
+Set or clear your PIN
+
+|  |  |
+|---|---|
+| Who may call | browser session only, anyone signed in |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `pin` | string | yes |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `has_pin` | boolean | yes |  |  |
+| `ok` | boolean | yes |  |  |
 
 ### POST /api/account/rename
 
@@ -2556,6 +2581,470 @@ Runs POST /api/admin/users/{user_id}/sessions/{session_id}/revoke once per item:
 
 [`BulkReply`](#bulkreply).
 
+## Invite links
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| GET | [`/api/admin/invite-links`](#get-apiadmininvite-links) | List invite links | browser session or API key, admins |
+| POST | [`/api/admin/invite-links`](#post-apiadmininvite-links) | Create an invite link | browser session or API key, admins |
+| POST | [`/api/admin/invite-links/{link_id}/delete`](#post-apiadmininvite-linkslink_iddelete) | Delete an invite link | browser session or API key, admins |
+| POST | [`/api/admin/invite-links/{link_id}/limits`](#post-apiadmininvite-linkslink_idlimits) | Change an invite link's places and expiry | browser session or API key, admins |
+| POST | [`/api/admin/invite-links/{link_id}/rename`](#post-apiadmininvite-linkslink_idrename) | Rename an invite link | browser session or API key, admins |
+| POST | [`/api/admin/invite-links/{link_id}/restore`](#post-apiadmininvite-linkslink_idrestore) | Undo deleting an invite link | browser session or API key, admins |
+| POST | [`/api/admin/invite-links/{link_id}/revoke`](#post-apiadmininvite-linkslink_idrevoke) | Switch off an invite link | browser session or API key, admins |
+| POST | [`/api/admin/invite-links/{link_id}/switch-on`](#post-apiadmininvite-linkslink_idswitch-on) | Switch an invite link back on | browser session or API key, admins |
+| POST | [`/api/bulk/admin/invite-links/delete`](#post-apibulkadmininvite-linksdelete) | Delete an invite link, for many at once | browser session or API key, admins |
+| POST | [`/api/bulk/admin/invite-links/restore`](#post-apibulkadmininvite-linksrestore) | Undo deleting an invite link, for many at once | browser session or API key, admins |
+| POST | [`/api/bulk/admin/invite-links/revoke`](#post-apibulkadmininvite-linksrevoke) | Switch off an invite link, for many at once | browser session or API key, admins |
+| POST | [`/api/bulk/admin/invite-links/switch-on`](#post-apibulkadmininvite-linksswitch-on) | Switch an invite link back on, for many at once | browser session or API key, admins |
+| POST | [`/api/join/claim`](#post-apijoinclaim) | Sign in as an existing account | anyone |
+| POST | [`/api/join/create`](#post-apijoincreate) | Join as a new account | anyone |
+| POST | [`/api/join/info`](#post-apijoininfo) | What an invite link is | anyone |
+| POST | [`/api/join/match`](#post-apijoinmatch) | Accounts matching a name | anyone |
+
+### GET /api/admin/invite-links
+
+List invite links
+
+Group invite links, a page at a time: label, places used and left, expiry, and whether each still works. The links themselves are never shown again after creation. next is the offset of the following page, or null on the last one.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_list_invite_links`](mcp.md#admin_list_invite_links) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `limit` | query | integer | no | 1 to 1000; default `200` | Rows to return. Default 200. |
+| `offset` | query | integer | no | at least 0 | Rows to skip: the next value of the previous page. |
+| `q` | query | string | no |  | Keep links whose label or maker contains this, in any case. |
+| `sort` | query | string | no | one of `label`, `used`, `expires_at` | Field to sort the whole list by. Rows without it go last. |
+| `dir` | query | string | no | one of `asc`, `desc` | Default asc. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `invite_links` | array of [`InviteLink`](#invitelink) | yes |  |  |
+| `next` | integer or null | yes |  | Offset of the next page, or null on the last one. |
+| `total` | integer | yes |  |  |
+
+### POST /api/admin/invite-links
+
+Create an invite link
+
+One link for a group: each person who opens it joins as a new account with role (user, the default, or viewer), up to max_uses people, for days days.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_create_invite_link`](mcp.md#admin_create_invite_link) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `days` | integer | yes | 1 to 365 |  |
+| `label` | string | yes | 1 to 80 characters |  |
+| `max_uses` | integer | yes | 1 to 1000 |  |
+| `role` | string | no | one of `user`, `viewer`; default `user` | The role each person who joins gets: user, or viewer (reads only). |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `created_by` | integer | yes |  |  |
+| `created_by_name` | string | no |  |  |
+| `expires_at` | string (date-time) | yes |  |  |
+| `id` | string | yes |  |  |
+| `join_path` | string | yes |  | The link to hand out, shown in this response only. A credential: treat it like a password. |
+| `label` | string | yes |  |  |
+| `live` | boolean | yes |  |  |
+| `max_uses` | integer | yes |  |  |
+| `remaining` | integer | yes |  |  |
+| `revoked` | boolean | yes |  |  |
+| `role` | string | yes | one of `user`, `viewer` | The role each person who joins gets. |
+| `used` | integer | yes |  |  |
+
+### POST /api/admin/invite-links/{link_id}/delete
+
+Delete an invite link
+
+Take an invite link off the list and stop it working. The accounts it made stay.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_delete_invite_link`](mcp.md#admin_delete_invite_link) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `link_id` | path | string | yes |  | The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/admin/invite-links/{link_id}/limits
+
+Change an invite link's places and expiry
+
+Set how many people the link may take in (never fewer than have joined) and, when days is given, a new expiry counted from now. The link then counts as this key's: revoking the key switches it off.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_invite_link_limits`](mcp.md#admin_set_invite_link_limits) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `link_id` | path | string | yes |  | The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `days` | integer or null | no | 1 to 365 | Counted from now. Leave out to keep the expiry. |
+| `max_uses` | integer | yes | 1 to 1000 | Not fewer than have joined. |
+
+**Reply 200**: Success
+
+[`InviteLink`](#invitelink).
+
+### POST /api/admin/invite-links/{link_id}/rename
+
+Rename an invite link
+
+Change the label people see on an invite link's join page (1-80 characters). expect, when given, is the label you think it has now.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_rename_invite_link`](mcp.md#admin_rename_invite_link) |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `link_id` | path | string | yes |  | The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `expect` | string or null | no |  | The label you think it has. Answers 409 if it has another. |
+| `label` | string | yes | 1 to 80 characters | 1-80 characters. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `label` | string | yes |  |  |
+| `ok` | boolean | yes |  |  |
+
+### POST /api/admin/invite-links/{link_id}/restore
+
+Undo deleting an invite link
+
+Bring back an invite link deleted in the last few minutes, working as before. The link then counts as this key's: revoking the key switches it off.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_restore_invite_link`](mcp.md#admin_restore_invite_link) |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `link_id` | path | string | yes |  | The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+[`InviteLink`](#invitelink).
+
+### POST /api/admin/invite-links/{link_id}/revoke
+
+Switch off an invite link
+
+Stop an invite link from letting anyone else join or sign in through it. Accounts it already made keep working. Cannot be switched back on.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_revoke_invite_link`](mcp.md#admin_revoke_invite_link) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `link_id` | path | string | yes |  | The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/admin/invite-links/{link_id}/switch-on
+
+Switch an invite link back on
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_switch_on_invite_link`](mcp.md#admin_switch_on_invite_link) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `link_id` | path | string | yes |  | The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+[`InviteLink`](#invitelink).
+
+### POST /api/bulk/admin/invite-links/delete
+
+Delete an invite link, for many at once
+
+Runs POST /api/admin/invite-links/{link_id}/delete once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_delete_invite_link_bulk`](mcp.md#admin_delete_invite_link_bulk) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
+| `items[].link_id` | string | yes |  | The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP). |
+| `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+
+**Reply 200**: Success
+
+[`BulkReply`](#bulkreply).
+
+### POST /api/bulk/admin/invite-links/restore
+
+Undo deleting an invite link, for many at once
+
+Runs POST /api/admin/invite-links/{link_id}/restore once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_restore_invite_link_bulk`](mcp.md#admin_restore_invite_link_bulk) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
+| `items[].link_id` | string | yes |  | The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP). |
+| `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+
+**Reply 200**: Success
+
+[`BulkReply`](#bulkreply).
+
+### POST /api/bulk/admin/invite-links/revoke
+
+Switch off an invite link, for many at once
+
+Runs POST /api/admin/invite-links/{link_id}/revoke once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_revoke_invite_link_bulk`](mcp.md#admin_revoke_invite_link_bulk) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
+| `items[].link_id` | string | yes |  | The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP). |
+| `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+
+**Reply 200**: Success
+
+[`BulkReply`](#bulkreply).
+
+### POST /api/bulk/admin/invite-links/switch-on
+
+Switch an invite link back on, for many at once
+
+Runs POST /api/admin/invite-links/{link_id}/switch-on once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_switch_on_invite_link_bulk`](mcp.md#admin_switch_on_invite_link_bulk) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
+| `items[].link_id` | string | yes |  | The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP). |
+| `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+
+**Reply 200**: Success
+
+[`BulkReply`](#bulkreply).
+
+### POST /api/join/claim
+
+Sign in as an existing account
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `credential` | string | yes |  |  |
+| `display_name` | string | no |  |  |
+| `pin` | string | no |  |  |
+| `user_id` | integer | no |  |  |
+
+**Reply 200**: Success
+
+[`Joined`](#joined).
+
+### POST /api/join/create
+
+Join as a new account
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `credential` | string | yes |  |  |
+| `display_name` | string | no |  |  |
+| `pin` | string | no |  |  |
+| `user_id` | integer | no |  |  |
+
+**Reply 201**: Success
+
+[`Joined`](#joined).
+
+### POST /api/join/info
+
+What an invite link is
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `credential` | string | yes |  |  |
+| `display_name` | string | no |  |  |
+| `pin` | string | no |  |  |
+| `user_id` | integer | no |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `label` | string | yes |  |  |
+| `remaining` | integer | yes |  |  |
+
+### POST /api/join/match
+
+Accounts matching a name
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `credential` | string | yes |  |  |
+| `display_name` | string | no |  |  |
+| `pin` | string | no |  |  |
+| `user_id` | integer | no |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `can_create` | boolean | yes |  |  |
+| `matches` | array of object | yes |  |  |
+| `matches[].display_name` | string | yes |  |  |
+| `matches[].has_pin` | boolean | yes |  |  |
+| `matches[].id` | integer | yes |  |  |
+
 ## Owner
 
 | Method | Path | Summary | Who may call |
@@ -4019,6 +4508,22 @@ The shapes the routes above refer to by name.
 | `names[].name` | string | yes |  |  |
 | `names[].target` | string | yes |  |  |
 
+### InviteLink
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `created_by` | integer | yes |  |  |
+| `created_by_name` | string | no |  |  |
+| `expires_at` | string (date-time) | yes |  |  |
+| `id` | string | yes |  |  |
+| `label` | string | yes |  |  |
+| `live` | boolean | yes |  |  |
+| `max_uses` | integer | yes |  |  |
+| `remaining` | integer | yes |  |  |
+| `revoked` | boolean | yes |  |  |
+| `role` | string | yes | one of `user`, `viewer` | The role each person who joins gets. |
+| `used` | integer | yes |  |  |
+
 ### Job
 
 | Field | Type | Required | Limits | Description |
@@ -4034,6 +4539,24 @@ The shapes the routes above refer to by name.
 | `next_due` | string (date-time) | yes |  |  |
 | `running` | boolean | yes |  |  |
 | `runs` | integer | yes |  |  |
+
+### Joined
+
+One of these:
+
+1. An object:
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `display_name` | string | yes |  |  |
+| `ok` | boolean | yes |  |  |
+
+2. An object:
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `challenge` | string | yes |  |  |
+| `two_factor` | boolean | yes |  |  |
 
 ### LogDay
 
@@ -4088,7 +4611,9 @@ The shapes the routes above refer to by name.
 | `description` | string | yes |  | app.description. Empty when there is none. |
 | `display_name` | string | yes |  |  |
 | `files_enabled` | boolean | yes |  | files.enabled: whether the Files screen and routes are on. |
+| `has_pin` | boolean | yes |  |  |
 | `id` | integer | yes |  |  |
+| `invite_links_enabled` | boolean | yes |  | Whether invite links are on. |
 | `is_owner` | boolean | yes |  |  |
 | `key` | [`MeKey`](#mekey) | no |  | API keys only: what this key may do. |
 | `kind` | string | yes | one of `person`, `service` | person, or service for an account that only has API keys and is never signed into (ProjectPortal's own). |

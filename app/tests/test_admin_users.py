@@ -4,10 +4,12 @@ server/routes/admin_test.go."""
 from __future__ import annotations
 
 import unittest
+from datetime import timedelta
 from typing import Any
 
 from app.models import login_tokens, users
 from app.models import api_keys
+from app.models import invite_links
 from app.models.sign_in import SignInRules
 from app.tests.route_support import RoutesTestCase, TestClient
 
@@ -54,6 +56,21 @@ class EditUsersTest(RoutesTestCase):
     def test_asking_for_the_role_they_have_changes_nothing(self) -> None:
         self.assertEqual(self.post(self.owner_cookie, self.user.id, "role", role="user")[0], 200)
         self.assertEqual(self.call("GET", "/api/me", cookie=self.user_cookie)[0], 200)
+
+    def test_losing_admin_rights_applies_at_once(self) -> None:
+        credential, _ = invite_links.issue_invite_link(self.store, "Club", 5, timedelta(hours=1), self.admin.id)
+        self.assertEqual(self.post(self.owner_cookie, self.admin.id, "role", role="user")[0], 200)
+
+        # Still signed in, but as a user, and the link they made has stopped.
+        status, reply = self.call("GET", "/api/me", cookie=self.admin_cookie)
+        self.assertEqual((status, reply["role"]), (200, "user"))
+        self.assertEqual(self.call("GET", "/api/admin/users", cookie=self.admin_cookie)[0], 403)
+        with self.assertRaises(invite_links.InviteLinkInvalidError):
+            invite_links.load_invite_link(self.store, credential)
+
+        # Made an admin again, the link is back, as the screen's question says.
+        self.assertEqual(self.post(self.owner_cookie, self.admin.id, "role", role="admin")[0], 200)
+        self.assertIsNotNone(invite_links.load_invite_link(self.store, credential))
 
     def test_who_may_change_whose_role(self) -> None:
         third = users.create_user(self.store, "Third", users.ROLE_ADMIN)

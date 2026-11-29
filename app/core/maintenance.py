@@ -71,6 +71,8 @@ def allows(mode: str, method: str, path: str) -> bool:
         return True
     if mode == MAINTENANCE_FULL:
         return False
+    if normalised == "/join" or normalised.startswith(("/join/", "/api/join/")):
+        return False
     return method in ("GET", "HEAD")
 
 

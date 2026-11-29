@@ -12,6 +12,7 @@ from app.core.jobs import Registry
 from app.models import credentials, login_tokens, sessions
 from app.models import api_keys
 from app.models import files, retention, runs
+from app.models import invite_links
 from app.models import sign_in
 
 HOUR_SECONDS = 60 * 60
@@ -35,6 +36,7 @@ def purge(store: db.Store) -> tuple[str, str]:
         ("sessions", sessions.purge_expired_sessions),
         ("login tokens", login_tokens.purge_expired_login_tokens),
         ("api keys", api_keys.purge_dead_api_keys),
+        ("invite links", invite_links.purge_dead_invite_links),
         ("sign-in challenges", sign_in.purge_expired_challenges),
     )
     removed: list[str] = []

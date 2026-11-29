@@ -234,6 +234,10 @@ def static_asset(method: str, path: str) -> bool:
 SIGN_IN_PATHS = frozenset({
     "/api/login",
     "/api/login/two-factor",
+    "/api/join/info",
+    "/api/join/match",
+    "/api/join/claim",
+    "/api/join/create",
 })
 
 BUDGET_GENERAL = "general"

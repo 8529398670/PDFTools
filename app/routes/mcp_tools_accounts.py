@@ -45,3 +45,12 @@ def two_factor_on(cfg: Config) -> bool:
     return cfg.two_factor_enabled
 
 
+def invite_links_on(cfg: Config) -> bool:
+    return cfg.invite_links_enabled
+
+
+def with_join_url(call: Call, body: Any, serve: Callable[[Any, Any], Any]) -> dict[str, Any]:
+    """with_login_url for an invite link: join_url beside join_path."""
+    return with_full_url(call, serve(call.request, body), "join_path", "join_url")
+
+

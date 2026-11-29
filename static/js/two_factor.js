@@ -11,7 +11,7 @@ const TwoFactor = {
 
   ask( challenge ) {
     this.challenge = challenge;
-    [ "signed-out" , "login-confirm" ].forEach( function ( id ) {
+    [ "signed-out" , "login-confirm" , "join" ].forEach( function ( id ) {
       Dom.show( Dom.get( id ) , false );
     } );
     Dom.show( Dom.get( "two-factor-step" ) , true );

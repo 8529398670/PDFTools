@@ -5,6 +5,6 @@ commit: bdc6937c460d388dac30ddfbba4cabd09688c61b
 project_name: "PDFTools"
 slug: pdftools
 port: 27079
-features: [files, two_factor, api_keys, mcp]
+features: [files, two_factor, api_keys, mcp, invite_links]
 tests: false
-pruned: [backups, invite_links, metrics, passwords, webhooks]
+pruned: [backups, metrics, passwords, webhooks]

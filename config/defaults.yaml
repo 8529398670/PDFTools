@@ -205,6 +205,13 @@ auth:
   # [live]
   two_factor: true
 
+  # Invite links: one link a whole group can join through, and the PINs that
+  # guard a name on it. false hides the Invite links and PIN screens and makes
+  # /join and every invite route answer 404, so a link already handed out stops
+  # working, and someone who only ever signed in through one needs a login link
+  # meanwhile. The links and PINs stay, so switching it back on restores them.
+  # [live]
+  invite_links: true
 
 # The activity log: every request, every sign-in and admin action, and what
 # people do on the page (see static/js/track.js). Only the owner can read it,

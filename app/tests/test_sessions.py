@@ -13,6 +13,7 @@ from app.core import logs
 from app.models import login_tokens, sessions, to_iso, users, utc_now
 from app.models import credentials
 from app.models import api_keys
+from app.models import invite_links
 from app.models.sign_in import SignInRules
 from app.tests.route_support import RoutesTestCase, TestClient
 
@@ -194,6 +195,19 @@ class CaptureTest(RoutesTestCase):
         response = fresh.post("/api/login/two-factor", json={"challenge": challenge, "code": next_code})
         self.assertEqual(response.status_code, 200, response.text)
         self.assert_captured(fresh)
+
+    def test_an_invite_link(self) -> None:
+        link, _ = invite_links.issue_invite_link(self.store, "Group", 5, timedelta(days=1), self.owner.id)
+        joined = self.new_client()
+        response = joined.post("/api/join/create", json={"credential": link, "display_name": "Newcomer"})
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assert_captured(joined)
+
+        returning = self.new_client()
+        user_id = joined.get("/api/me").json()["id"]
+        response = returning.post("/api/join/claim", json={"credential": link, "user_id": user_id})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assert_captured(returning)
 
     def test_a_failure_to_note_it_does_not_fail_the_sign_in(self) -> None:
         with mock.patch.object(sessions, "remember_client", side_effect=RuntimeError("locked")):

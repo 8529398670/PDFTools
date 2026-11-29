@@ -72,6 +72,7 @@ class BudgetTest(unittest.TestCase):
             ("GET", "/join/abc.def"): BUDGET_GENERAL,
             ("POST", "/api/login"): BUDGET_SIGN_IN,
             ("POST", "/api/login/two-factor"): BUDGET_SIGN_IN,
+            ("POST", "/api/join/create"): BUDGET_SIGN_IN,
             ("POST", "/API/Login/"): BUDGET_SIGN_IN,
             ("GET", "/API/owner/logs/days/2026.11"): BUDGET_GENERAL,
             ("GET", "/MCP.json"): BUDGET_GENERAL,
@@ -95,6 +96,7 @@ class RateLimitTest(unittest.TestCase):
         limited = Limited(rate_limit_max=3)
         self.assertEqual(limited.status("POST", "/api/login"), 200)
         self.assertEqual(limited.status("POST", "/api/login"), 200)
+        self.assertEqual(limited.status("POST", "/api/join/claim"), 429, "joining shares the sign-in budget")
         self.assertEqual(limited.status("GET", "/api/me"), 200, "sign-in spent the general budget")
 
     def test_the_page_itself_still_counts(self) -> None:

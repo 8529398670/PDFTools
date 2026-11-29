@@ -20,7 +20,9 @@ from app.core import assets, db, encryption, language
 from app.core.static_files import StaticServer
 from app.main import build_app
 from app.models import credentials, login_tokens, users
+from app.models import invite_links
 from app.models import two_factor
+from app.routes import join as join_routes
 from app.routes import two_factor as two_factor_routes
 from app.models.attempts import AttemptGuard
 from app.tests.support import new_holder
@@ -53,6 +55,7 @@ class AuthRoutesTestCase(unittest.TestCase):
         self.client = self.new_client()
         # Guards are per process, so each test starts with clean counts.
         two_factor_routes.CODES = AttemptGuard()
+        join_routes.PINS = AttemptGuard()
 
     def set_config(self, **changes: object) -> None:
         self.holder._current = replace(self.holder.get(), **changes)
@@ -76,6 +79,30 @@ class AuthRoutesTestCase(unittest.TestCase):
         response = client.post("/api/account/two-factor/confirm", json={"code": code_for(secret), "csrf_token": token})
         self.assertEqual(response.status_code, 200)
         return secret, response.json()["recovery_codes"]
+
+class InviteClaimTest(AuthRoutesTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.credential, _ = invite_links.issue_invite_link_as(self.store, self.owner.id, "Club", 10, 1)
+        joined = self.new_client()
+        response = joined.post("/api/join/create", json={"credential": self.credential, "display_name": "Bob"})
+        self.assertEqual(response.status_code, 201)
+        self.bob_client = joined
+        self.bob_id = joined.get("/api/me").json()["id"]
+
+    def claim(self, pin: str = "") -> object:
+        return self.new_client().post("/api/join/claim", json={"credential": self.credential, "user_id": self.bob_id, "pin": pin})
+
+    def test_two_factor_still_applies_to_a_claim(self) -> None:
+        secret, _ = self.enrol(self.bob_client)
+        fresh = self.new_client()
+        response = fresh.post("/api/join/claim", json={"credential": self.credential, "user_id": self.bob_id, "pin": ""})
+        self.assertTrue(response.json()["two_factor"])
+        self.assertEqual(fresh.get("/api/me").status_code, 401)
+        finished = fresh.post("/api/login/two-factor", json={"challenge": response.json()["challenge"], "code": code_for(secret, 1)})
+        self.assertEqual(finished.status_code, 200)
+        self.assertEqual(fresh.get("/api/me").json()["id"], self.bob_id)
+
 
 class TwoFactorTest(AuthRoutesTestCase):
     def test_rfc_6238_vector(self) -> None:

@@ -98,6 +98,15 @@ const Api = {
     return this.request( "/api/login/two-factor" , { method: "POST" , body: { challenge: challenge , code: code } } );
   },
 
+  // Invite links: no session yet either, so the same JSON-body rule as
+  // login() applies. The credential always goes in the body.
+  joinInfo( credential )                { return this.request( "/api/join/info" , { method: "POST" , body: { credential: credential } } ); },
+  joinMatch( credential , name )        { return this.request( "/api/join/match" , { method: "POST" , body: { credential: credential , display_name: name } } ); },
+  joinCreate( credential , name )       { return this.request( "/api/join/create" , { method: "POST" , body: { credential: credential , display_name: name } } ); },
+  joinClaim( credential , userId , pin ) {
+    return this.request( "/api/join/claim" , { method: "POST" , body: { credential: credential , user_id: userId , pin: pin || "" } } );
+  },
+
   // expect is the name the caller believes is stored. The server refuses
   // with a 409 when it is not, so an undo never overwrites a rename made
   // somewhere else in the meantime.
@@ -106,6 +115,7 @@ const Api = {
     if ( expect !== undefined ) body.expect = expect;
     return this.post( "/api/account/rename" , body );
   },
+  setPin( pin )                { return this.post( "/api/account/pin" , { pin: pin } ); },
   // The whole set of changed keys; {} puts them all back. See shortcuts.js.
   setShortcuts( shortcuts )    { return this.post( "/api/account/shortcuts" , { shortcuts: shortcuts } ); },
   // The whole set of run modes: "*" and tool ids; {} is Automatic for all. See tool_modes.js.
@@ -142,6 +152,21 @@ const Api = {
   revokeAccess( userId )       { return this.post( "/api/admin/users/" + userId + "/revoke-access" ); },
   deleteUser( userId )         { return this.post( "/api/admin/users/" + userId + "/delete" ); },
   resetTwoFactor( userId )     { return this.post( "/api/admin/users/" + userId + "/reset-two-factor" ); },
+  listInvites( offset , params ) { return this.request( "/api/admin/invite-links" + this.query( { offset: offset , ...params } ) ); },
+  createInvite( label , maxUses , days , role ) {
+    return this.post( "/api/admin/invite-links" , { label: label , max_uses: maxUses , days: days , role: role || "user" } );
+  },
+  renameInvite( linkId , label , expect ) {
+    return this.post( "/api/admin/invite-links/" + encodeURIComponent( linkId ) + "/rename" , { label: label , expect: expect } );
+  },
+  // days left out keeps the expiry.
+  setInviteLimits( linkId , maxUses , days ) {
+    return this.post( "/api/admin/invite-links/" + encodeURIComponent( linkId ) + "/limits" , days === null ? { max_uses: maxUses } : { max_uses: maxUses , days: days } );
+  },
+  switchOnInvite( linkId )     { return this.post( "/api/admin/invite-links/" + encodeURIComponent( linkId ) + "/switch-on" ); },
+  revokeInvite( linkId )       { return this.post( "/api/admin/invite-links/" + encodeURIComponent( linkId ) + "/revoke" ); },
+  deleteInvite( linkId )       { return this.post( "/api/admin/invite-links/" + encodeURIComponent( linkId ) + "/delete" ); },
+  restoreInvite( linkId )      { return this.post( "/api/admin/invite-links/" + encodeURIComponent( linkId ) + "/restore" ); },
 
   // API keys. createKey's expiresInDays is passed through as-is including null,
   // because the server reads absent as "use the default" and 0 as "never

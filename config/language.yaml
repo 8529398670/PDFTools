@@ -42,6 +42,7 @@ nav:
   admin_heading: "Admin"
   users: "Users"
   retention: "Retention"
+  invite_links: "Invite links"
   all_keys: "All API keys"
   logs: "Logs"
   jobs: "Jobs"
@@ -142,9 +143,11 @@ undo:
   sidebar: "sidebar"
   rename: "name changed"
   rename_key: "API key name changed"
+  rename_invite: "invite link label changed"
   rename_file: "file name changed"
   rename_session: "device name changed"
   deleted_key: "API key deleted"
+  deleted_invite: "invite link deleted"
   deleted_file: "file deleted"
   deleted_run: "run deleted"
   retention: "retention changed"
@@ -273,7 +276,7 @@ theme:
 
 signed_out:
   heading: "You are not signed in"
-  body: "There is no signup form here on purpose. Ask an admin for a login link."
+  body: "There is no signup form here on purpose. Ask an admin for a login link, or for your group's invite link."
   invalid_link: "That login link is invalid, expired, cancelled, or used up. Ask for a new one."
   sign_in_expired: "That sign-in took too long and has expired. Start again."
   session_ended: "You have been signed out. Your session ended, or it was signed out from another device."
@@ -320,6 +323,29 @@ login_links:
   my_live_unlimited: "Your login link: used {used} times, {expires}."
   my_cancel_confirm: "Stop your login link working? Devices already signed in stay signed in."
   my_cancelled_toast: "Your login link has stopped working."
+
+# What an invite link opens (/join/...). Nothing is created until a button
+# is pressed. {label} is the link's label, {name} the name typed or picked.
+join:
+  heading: "Join {label}"
+  body: "Type your name. If you have joined through this link before, type the same name to sign back in on this device."
+  name_label: "Your name"
+  name_placeholder: "Your name"
+  continue_button: "Continue"
+  did_you_mean: "Is one of these you?"
+  no_match: "Nobody with a name like that has joined through this link yet."
+  this_is_me: "That's me"
+  has_pin: "PIN"
+  create_new: "No, I'm new -- join as {name}"
+  create_first: "Join as {name}"
+  full: "This link has no places left. You can still sign back in if you joined through it before."
+  back_button: "Back"
+  pin_prompt: "Enter the PIN for {name}."
+  pin_label: "PIN"
+  pin_button: "Sign in"
+  switch_warning: "You are signed in as {name}. Continuing signs you out of that account."
+  invalid_heading: "This link is not working"
+  invalid: "This invite link is invalid, expired, or has been switched off. Ask whoever shared it for a new one."
 
 # The Account screen: a card per thing about you. Password, PIN, two-factor,
 # API keys and "where you're signed in" are cards here too, under their own
@@ -430,8 +456,8 @@ admin:
   reset_two_factor_button: "Reset 2FA"
   # {name} is replaced with the account's display name.
   reset_two_factor_confirm: "Turn off two-factor sign-in for {name}? Do this only if you are sure it is them asking."
-  make_admin_confirm: "Make {name} an admin? They can then manage accounts. This signs them out everywhere and stops their login link, so send them a new link."
-  make_user_confirm: "Take admin rights from {name}? It applies at once. Their admin API keys drop to user level."
+  make_admin_confirm: "Make {name} an admin? They can then manage accounts. This signs them out everywhere and stops their login link, so send them a new link. They can no longer sign in through an invite link."
+  make_user_confirm: "Take admin rights from {name}? It applies at once. Their admin API keys drop to user level, and invite links they made stop working until they are an admin again."
   role_changed_toast: "{name} is now: {role}"
   disable_button: "Disable"
   # {name} is replaced with the account's display name. Empty this string to
@@ -1020,6 +1046,66 @@ files:
   size_mb: "{count} MB"
   size_gb: "{count} GB"
 
+# Only offered to non-admin accounts: an admin can never be signed in to
+# through an invite link, so a PIN would protect nothing.
+pin:
+  heading: "PIN"
+  description: "If you joined through an invite link, anyone else holding that link could pick your name and sign in as you. Set a PIN and it will be asked for. Nothing else uses it."
+  status_set: "A PIN is set."
+  status_none: "No PIN is set."
+  label: "New PIN"
+  placeholder: "4 to 8 digits"
+  save_button: "Set PIN"
+  clear_button: "Remove PIN"
+  # Empty this string to stop asking for confirmation.
+  clear_confirm: "Remove your PIN? Anyone holding the invite link could then pick your name and sign in as you."
+  cleared: "PIN removed."
+
+invite_links:
+  empty: "No invite links yet."
+  search_label: "Search by label or maker"
+  made_by: "Made by {name}"
+  heading: "Invite links"
+  description: "One link for a group: post it in a group chat and each person who opens it joins as a new user, until the places run out. People who joined through it can sign back in on a new device with the same link."
+  create_heading: "New invite link"
+  list_heading: "Made so far"
+  label_label: "What is it for"
+  label_placeholder: "Group-1"
+  uses_label: "Places"
+  days_label: "Works for (days)"
+  role_label: "Joins as"
+  role_user: "user"
+  role_viewer: "viewer (can only look)"
+  create_button: "Create invite link"
+  link_notice: "Share this link with the group. It is shown once and cannot be recovered. Anyone holding it can join, so switch it off below if it goes somewhere it should not."
+  copy_button: "Copy"
+  table_label: "Link"
+  table_joined: "Joined"
+  table_status: "Status"
+  table_expires: "Expires"
+  table_actions: "Actions"
+  # {used} and {max} are numbers.
+  joined_of: "{used} of {max}"
+  status_live: "live"
+  status_full: "full"
+  status_expired: "expired"
+  status_revoked: "switched off"
+  # The admin who made it was disabled, deleted, or is no longer an admin.
+  status_orphaned: "maker no longer an admin"
+  edit_button: "Edit"
+  # {label} is the link's label.
+  edit_heading: "Edit {label}"
+  edit_days_help: "Counted from today. Leave blank to keep the current expiry."
+  edited: "Invite link changed."
+  switch_on_button: "Switch on"
+  # Empty this string to stop asking for confirmation.
+  switch_on_confirm: "Switch this link back on? The same link works again for anyone who has it, until it expires or its places run out."
+  switched_on: "Invite link switched back on."
+  revoke_button: "Switch off"
+  # Empty this string to stop asking for confirmation.
+  revoke_confirm: "Switch off this link? Nobody can join or sign back in through it any more. Accounts it made keep working."
+  delete_button: "Delete"
+
 portal:
   heading: "ProjectPortal"
   description: "Connect ProjectPortal through an account of its own, never yours. Its key may make keys for the accounts it runs. It signs nobody in, except you when you switch that on below. Only you can change that account or cut it off."
@@ -1213,6 +1299,14 @@ errors:
   # {reference} finds this failure in the Logs screen's search.
   reference: "Something went wrong on the server. Reference: {reference}"
   network: "Could not reach the server."
+  # Error codes the invite link and PIN routes answer with, by name.
+  invite_link_invalid: "This invite link is invalid, expired, or has been switched off."
+  invite_link_full: "This link has no places left."
+  no_such_account: "That account cannot sign in through this link."
+  pin_needed: "Enter the PIN."
+  pin_wrong: "That PIN is not right."
+  pin_locked: "Too many wrong PINs. Try again in 15 minutes."
+  bad_pin: "A PIN is 4 to 8 digits."
   # The Logs screen's names for addresses.
   bad_ip_target: "That is not an address or a range. Try 10.0.0.5 or 10.0.0.0/24."
   bad_ip_name: "A name is 1 to 80 characters."

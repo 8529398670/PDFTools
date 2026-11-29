@@ -383,6 +383,9 @@ def void_links_minted_by_key(tx: Transaction, key_id: str) -> int:
     )
     voided += tx.delete_where(BUCKET_SESSIONS, lambda _key, record: record.get("minted_by_key") == key_id)
     voided += tx.delete_where(BUCKET_SIGN_IN_CHALLENGES, lambda _key, record: record.get("minted_by_key") == key_id)
+    from app.models import invite_links
+
+    voided += invite_links.revoke_invite_links_minted_by_key(tx, key_id)
     return voided
 
 

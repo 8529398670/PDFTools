@@ -191,6 +191,16 @@ class StaticServer:
 
         return await self._send(request, path)
 
+    async def serve_join_page(self, request: Request) -> Response:
+        """An invite link's page. While auth.invite_links is off a person with
+        an old link gets the styled 404, not RequireInviteLinks's JSON."""
+        if not request.app.state.settings.get().invite_links_enabled:
+            response = _not_found(request)
+            # The credential is in this URL too.
+            response.headers["referrer-policy"] = "no-referrer"
+            return response
+        return await self.serve_login_page(request)
+
     async def serve_docs_page(self, request: Request) -> Response:
         """/docs/api and /docs/mcp: docs.html, which reads its own path to
         pick the file and shows an error for any other /docs/ path. The page

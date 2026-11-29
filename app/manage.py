@@ -27,6 +27,7 @@ from app.core import logs
 from app.models import credentials, login_tokens, users
 from app.models import api_keys
 from app.models import portal
+from app.models import invite_links
 
 USAGE = """manage -- account administration for PDFTools
 
@@ -46,6 +47,8 @@ Usage:
   create-key      --user-id 3 --name "CI" [--role user] [--days 90]
   revoke-key      --key-id abc123       kill one API key now, keep its record
   delete-key      --key-id abc123       kill one API key now and remove its record
+  create-invite   --user-id 1 --label "Book club" [--uses 10] [--days 30]
+                                        one link a group can join through
   backup          [--out path] [--include-key]
                                         one file with the database, config.yaml and
                                         storage, safe while the server runs
@@ -161,6 +164,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = commands.add_parser("delete-key", help="kill one API key now and remove its record")
     p.add_argument("--key-id", required=True, help="id of the key to delete (from list-keys)")
 
+    p = commands.add_parser("create-invite", help="one link a whole group can join through")
+    p.add_argument("--user-id", type=int, required=True, help="id of the admin the link is made as")
+    p.add_argument("--label", required=True, help='what the link is for, e.g. "Book club"')
+    p.add_argument("--uses", type=int, default=10, help="how many people can join through it (1-1000)")
+    p.add_argument("--days", type=int, default=30, help="days until it stops working (1-365)")
 
     p = commands.add_parser("backup", help="one file with the database, config.yaml and storage")
     p.add_argument("--out", default="", help="a file to write, or a folder to write into (default: the backups folder)")
@@ -241,6 +249,7 @@ def run(arguments: list[str]) -> None:
         "portal-connect": command_portal_connect,
         "revoke-key": command_revoke_key,
         "delete-key": command_delete_key,
+        "create-invite": command_create_invite,
         "backup": command_backup,
     }
     try:
@@ -250,6 +259,8 @@ def run(arguments: list[str]) -> None:
         db.DecodeError,
         credentials.OwnerProtectedError,
         users.NotAdminError,
+        invite_links.BadInviteLinkError,
+        invite_links.InviteNotAdminError,
     ) as error:
         raise ManageError(str(error)) from None
 
@@ -363,6 +374,18 @@ def command_transfer_owner(store: db.Store, cfg: config.Config, args: argparse.N
     if user is None:
         raise ManageError(f"no user with id {args.user_id}")
     print(f"user #{user.id} ({user.display_name}) is now the owner")
+
+
+def command_create_invite(store: db.Store, cfg: config.Config, args: argparse.Namespace) -> None:
+    """A link a whole group can join through, made as the admin --user-id: it
+    stops working if that admin is disabled or demoted."""
+    issued = invite_links.issue_invite_link_as(store, args.user_id, args.label, args.uses, args.days)
+    if issued is None:
+        raise ManageError(f"no user with id {args.user_id}")
+    credential, link = issued
+    if not cfg.invite_links_enabled:
+        print("note: auth.invite_links is off, so this link answers 404 until it is switched on")
+    bootstrap.print_invite_link(cfg, f"{link.label!r}, {link.max_uses} places", credential, format_time(link.expires_at))
 
 
 def format_time(value: datetime | None, absent: str = "never") -> str:

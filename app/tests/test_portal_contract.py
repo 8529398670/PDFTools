@@ -22,6 +22,10 @@ class Discovery(RoutesTestCase):
         _, me = self.call("GET", "/api/me", cookie=self.user_cookie)
         self.assertIn("key_minting", me["capabilities"])
         self.assertIn("key_sign_in", me["capabilities"])
+        self.set_config(invite_links_enabled=False)
+        self.assertNotIn("invite_links", self.call("GET", "/api/me", cookie=self.user_cookie)[1]["capabilities"])
+        self.set_config(invite_links_enabled=True)
+        self.assertIn("invite_links", self.call("GET", "/api/me", cookie=self.user_cookie)[1]["capabilities"])
 
 
 class MeSaysWhichTemplateItCameFrom(RoutesTestCase):
@@ -221,3 +225,19 @@ class AccountExpiry(RoutesTestCase):
         self.assertEqual(credentials.expire_due_accounts(self.store), 0)
 
 
+class ViewerInviteLinks(RoutesTestCase):
+    def test_a_viewer_link_makes_viewers(self) -> None:
+        from datetime import timedelta as days_of
+
+        from app.models import invite_links
+
+        credential, link = invite_links.issue_invite_link(self.store, "Club", 5, days_of(days=1), self.owner.id, role=users.ROLE_VIEWER)
+        self.assertEqual(link.role, "viewer")
+        _, user = invite_links.join_invite_link(self.store, credential, "Ann", 3600)
+        self.assertEqual(user.role, "viewer")
+        cookie = self.owner_cookie
+        status, made = self.call("POST", "/api/admin/invite-links", cookie=cookie,
+                                 body={"csrf_token": self.csrf(cookie), "label": "Look", "max_uses": 2, "days": 1, "role": "viewer"})
+        self.assertEqual((status, made["role"]), (201, "viewer"))
+        self.assertEqual(self.call("POST", "/api/admin/invite-links", cookie=cookie,
+                                   body={"csrf_token": self.csrf(cookie), "label": "Boss", "max_uses": 2, "days": 1, "role": "admin"})[0], 400)

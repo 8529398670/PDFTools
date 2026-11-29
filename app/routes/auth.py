@@ -73,6 +73,12 @@ class SameOriginLogin(Guard):
         return None if same_origin_json(request) else forbidden(self.message)
 
 
+class SameOriginJoin(SameOriginLogin):
+    """SameOriginLogin for the invite-link routes."""
+
+    message = "invite links must be used from this site's own page"
+
+
 
 
 def issuer(store: Any, admin_id: int) -> tuple[str, dict[str, Any] | None]:

@@ -75,6 +75,7 @@
             <h3 class="sidebar-heading" data-i18n="nav.admin_heading"></h3>
             <a class="nav-link" href="/admin/users" data-nav="users"><i class="bi bi-people" aria-hidden="true"></i><span data-i18n="nav.users"></span></a>
             <a class="nav-link" href="/admin/retention" data-nav="retention"><i class="bi bi-hourglass-split" aria-hidden="true"></i><span data-i18n="nav.retention"></span></a>
+            <a class="nav-link" href="/admin/invite-links" data-nav="invite-links"><i class="bi bi-link-45deg" aria-hidden="true"></i><span data-i18n="nav.invite_links"></span></a>
             <a class="nav-link" href="/admin/api-keys" data-nav="all-keys"><i class="bi bi-shield-lock" aria-hidden="true"></i><span data-i18n="nav.all_keys"></span></a>
             <a class="nav-link" href="/admin/logs" data-nav="logs"><i class="bi bi-journal-text" aria-hidden="true"></i><span data-i18n="nav.logs"></span></a>
             <a class="nav-link" href="/admin/jobs" data-nav="jobs"><i class="bi bi-clock-history" aria-hidden="true"></i><span data-i18n="nav.jobs"></span></a>
@@ -138,6 +139,54 @@
           <p data-i18n="login_confirm.body"></p>
           <p id="login-switch-warning" class="alert alert-warning" hidden></p>
           <button id="login-confirm-button" class="btn btn-primary" data-i18n="login_confirm.button"></button>
+        </div>
+      </section>
+
+      <!-- What an invite link opens: type a name, then either pick yourself
+           from "did you mean" or join as someone new. See join.js. -->
+      <section id="join" class="card" hidden>
+        <div class="card-body">
+          <h2 id="join-heading" class="h4 card-title"></h2>
+          <p id="join-invalid" class="alert alert-warning" data-i18n="join.invalid" hidden></p>
+          <p id="join-switch-warning" class="alert alert-warning" hidden></p>
+
+          <div id="join-name-step" hidden>
+            <p data-i18n="join.body"></p>
+            <form id="join-name-form" class="row g-3 align-items-end" autocomplete="off">
+              <div class="col-md">
+                <label for="join-name" class="form-label" data-i18n="join.name_label"></label>
+                <input id="join-name" class="form-control" name="display_name" maxlength="80" required
+                       data-i18n-attr="placeholder:join.name_placeholder" />
+              </div>
+              <div class="col-md-auto">
+                <button type="submit" class="btn btn-primary" data-i18n="join.continue_button"></button>
+              </div>
+            </form>
+          </div>
+
+          <div id="join-choose" hidden>
+            <p id="join-choose-heading"></p>
+            <div id="join-matches" class="list-group mb-3"></div>
+            <p id="join-full" class="text-body-secondary" data-i18n="join.full" hidden></p>
+            <div class="row-actions">
+              <button id="join-create-button" class="btn btn-primary"></button>
+              <button id="join-back-button" class="btn btn-outline-secondary" data-i18n="join.back_button"></button>
+            </div>
+          </div>
+
+          <div id="join-pin-step" hidden>
+            <p id="join-pin-prompt"></p>
+            <form id="join-pin-form" autocomplete="off">
+              <div class="mb-3">
+                <label for="join-pin" class="form-label" data-i18n="join.pin_label"></label>
+                <input id="join-pin" class="form-control" name="pin" type="password" inputmode="numeric" maxlength="8" required />
+              </div>
+              <div class="row-actions">
+                <button type="submit" class="btn btn-primary" data-i18n="join.pin_button"></button>
+                <button type="button" id="join-pin-back-button" class="btn btn-outline-secondary" data-i18n="join.back_button"></button>
+              </div>
+            </form>
+          </div>
         </div>
       </section>
 
@@ -215,6 +264,26 @@
                 </div>
                 <canvas id="my-link-qr" class="link-qr" role="img" data-i18n-attr="aria-label:ui.qr_label" hidden></canvas>
               </div>
+            </div>
+          </section>
+
+          <!-- Only for non-admin accounts; see pin.js. -->
+          <section class="card" data-write id="pin-panel" data-path="/account/pin" hidden>
+            <div class="card-body">
+              <h3 class="card-title" data-i18n="pin.heading"></h3>
+              <p class="text-body-secondary" data-i18n="pin.description"></p>
+              <p><span id="pin-status" class="badge text-bg-secondary"></span></p>
+              <form id="pin-form" autocomplete="off">
+                <div class="mb-3">
+                  <label for="pin-value" class="form-label" data-i18n="pin.label"></label>
+                  <input id="pin-value" class="form-control" name="pin" type="password" inputmode="numeric" minlength="4" maxlength="8"
+                         pattern="[0-9]{4,8}" required data-i18n-attr="placeholder:pin.placeholder" />
+                </div>
+                <div class="row-actions">
+                  <button type="submit" class="btn btn-primary" data-i18n="pin.save_button"></button>
+                  <button type="button" id="pin-clear-button" class="btn btn-outline-danger" data-i18n="pin.clear_button" hidden></button>
+                </div>
+              </form>
             </div>
           </section>
 
@@ -931,6 +1000,80 @@
           </section>
         </section>
 
+        <!-- One link a whole group can join through; see invites.js. -->
+        <section class="view" data-view="invite-links" data-path="/admin/invite-links" id="invite-links-panel" hidden>
+          <h2 class="view-title" data-i18n="invite_links.heading"></h2>
+          <p class="view-description" data-i18n="invite_links.description"></p>
+
+          <section class="card">
+            <div class="card-body">
+              <h3 class="card-title" data-i18n="invite_links.create_heading"></h3>
+              <form id="create-invite-form" class="row g-3 align-items-end" autocomplete="off">
+                <div class="col-md">
+                  <label for="invite-label" class="form-label" data-i18n="invite_links.label_label"></label>
+                  <input id="invite-label" class="form-control" name="label" maxlength="80" required
+                         data-i18n-attr="placeholder:invite_links.label_placeholder" />
+                </div>
+                <div class="col-6 col-md">
+                  <label for="invite-uses" class="form-label" data-i18n="invite_links.uses_label"></label>
+                  <input id="invite-uses" class="form-control" name="max_uses" type="number" min="1" max="1000" value="10" required inputmode="numeric" />
+                </div>
+                <div class="col-6 col-md">
+                  <label for="invite-days" class="form-label" data-i18n="invite_links.days_label"></label>
+                  <input id="invite-days" class="form-control" name="days" type="number" min="1" max="365" value="30" required inputmode="numeric" />
+                </div>
+                <div class="col-md">
+                  <label for="invite-role" class="form-label" data-i18n="invite_links.role_label"></label>
+                  <select id="invite-role" class="form-select" name="role">
+                    <option value="user" data-i18n="invite_links.role_user"></option>
+                    <option value="viewer" data-i18n="invite_links.role_viewer"></option>
+                  </select>
+                </div>
+                <div class="col-md-auto">
+                  <button type="submit" class="btn btn-primary" data-i18n="invite_links.create_button"></button>
+                </div>
+              </form>
+
+              <div id="invite-link-box" class="alert alert-info alert-dismissible mt-3 mb-0" hidden>
+                <button type="button" class="btn-close" data-box-close="invite-label" data-i18n-attr="aria-label:nav.close"></button>
+                <p class="mb-2" data-i18n="invite_links.link_notice"></p>
+                <div class="link-box">
+                  <code id="invite-link-value"></code>
+                  <button id="copy-invite-button" class="btn btn-sm btn-outline-secondary" data-i18n="invite_links.copy_button"></button>
+                  <button id="invite-link-qr-button" class="btn btn-sm btn-outline-secondary" data-i18n="ui.qr_button"></button>
+                </div>
+                <canvas id="invite-link-qr" class="link-qr" role="img" data-i18n-attr="aria-label:ui.qr_label" hidden></canvas>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-body">
+              <h3 class="card-title" data-i18n="invite_links.list_heading"></h3>
+              <div role="search">
+                <label for="invites-search" class="visually-hidden" data-i18n="invite_links.search_label"></label>
+                <input id="invites-search" class="form-control" type="search" autocomplete="off"
+                       data-i18n-attr="placeholder:invite_links.search_label" />
+              </div>
+
+              <div class="table-responsive mt-3">
+                <table id="invite-links-table" class="table table-hover align-middle mb-0" data-empty="invite_links.empty">
+                  <thead>
+                    <tr>
+                      <th scope="col" data-sort="label"><button type="button" class="th-sort" data-i18n="invite_links.table_label"></button></th>
+                      <th scope="col" data-sort="used"><button type="button" class="th-sort" data-i18n="invite_links.table_joined"></button></th>
+                      <th scope="col" data-i18n="invite_links.table_status"></th>
+                      <th scope="col" data-sort="expires_at"><button type="button" class="th-sort" data-i18n="invite_links.table_expires"></button></th>
+                      <th scope="col" data-i18n="invite_links.table_actions"></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </section>
+
         <!-- Every key in the app, whoever owns it: the admin answer to "what
              has standing access", and where a lost laptop's key gets killed. -->
         <section class="view" data-view="all-keys" data-path="/admin/api-keys" id="admin-keys-panel" hidden>
@@ -1339,7 +1482,10 @@
   <script src="/js/runs.js"></script>
   <script src="/js/retention.js"></script>
   <script src="/js/about.js"></script>
+  <script src="/js/join.js"></script>
+  <script src="/js/pin.js"></script>
   <script src="/js/two_factor.js"></script>
+  <script src="/js/invites.js"></script>
   <script src="/js/logs.js"></script>
   <script src="/js/jobs.js"></script>
   <script src="/js/settings.js"></script>

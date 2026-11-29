@@ -50,7 +50,9 @@ from app.routes import (
     auth,
     chains,
     files,
+    invite_links,
     jobs,
+    join,
     logs,
     mcp_manifest,
     meta,
@@ -98,6 +100,17 @@ class RequireTwoFactor(Guard):
         return None if get_config(request).two_factor_enabled else not_found("not found")
 
 
+class RequireInviteLinks(Guard):
+    """Makes every invite route answer 404 while auth.invite_links is off. Per
+    request, for the same reason as RequireMCP. The /join page itself is
+    StaticServer.serve_join_page, so a person gets the styled 404 instead."""
+
+    statuses = (404,)
+
+    def refuse(self, request: Request) -> Response | None:
+        return None if get_config(request).invite_links_enabled else not_found("not found")
+
+
 class RequireLogs(Guard):
     """Makes the activity log's routes answer 404 while the log is off
     (logs.enabled). Per request, like RequireWebhooks."""
@@ -118,7 +131,9 @@ MODULES = [
     auth,
     chains,
     files,
+    invite_links,
     jobs,
+    join,
     logs,
     mcp_manifest,
     meta,
@@ -141,6 +156,7 @@ MODULES = [
 # exactly what an unregistered route would say. It goes in front of every
 # other guard. Go's featureGuards (server/routes/routes.go) is the same map.
 FEATURE_GUARDS: dict[str, type[Guard]] = {
+    "invite_links": RequireInviteLinks,
     "two_factor": RequireTwoFactor,
     "files": RequireFiles,
     "api_keys": RequireAPIKeys,
@@ -241,6 +257,7 @@ def build_routes(static_server: StaticServer, live_reload: Watcher | None = None
         # shows a page; the link is spent by the POST that page sends when the
         # person confirms. See auth.py and join.py.
         Route("/login/{credential:path}", static_server.serve_login_page),
+        Route("/join/{credential:path}", static_server.serve_join_page),
         # The readable API and MCP references (app/routes/api_docs_md.py).
         Route("/docs/{page:path}", static_server.serve_docs_page),
     ]

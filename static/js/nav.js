@@ -26,6 +26,7 @@ const Nav = {
   storageKey: "sidebar-collapsed",
   // Old hash links to screens that are now cards on Account: hash -> card id.
   moved: {
+    "pin": "pin-panel",
     "two-factor": "two-factor-panel",
     "api-keys": "api-keys-panel",
   },
