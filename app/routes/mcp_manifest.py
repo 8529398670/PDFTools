@@ -42,9 +42,9 @@ async def get_mcp_manifest(request: Request) -> dict[str, Any]:
 def server() -> Server:
     """The one /mcp server. Its tools are fixed at startup, and every route
     table built shares them."""
-    from app.routes.mcp_tools import INSTRUCTIONS, build_registry
+    from app.routes.mcp_tools import build_registry, instructions
 
-    return Server(build_registry(), INSTRUCTIONS)
+    return Server(build_registry(), instructions)
 
 
 class JSONRPCRequest(Reply):

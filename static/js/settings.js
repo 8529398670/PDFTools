@@ -10,7 +10,7 @@
 //
 //   Live      at once
 //   Restart   saved now, used when the server restarts
-//   Scripts   read by docker/run.sh, not the server
+//   Scripts   read by docker/run.sh (and scripts/build.sh where there is one), not the server
 //
 // Saving sends only the fields that changed, with the version of the file
 // they were loaded from. The server rewrites just those values in place --

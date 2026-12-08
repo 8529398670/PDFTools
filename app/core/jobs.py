@@ -87,7 +87,9 @@ class Registry:
             record = records.get(job.name)
             if job.running:
                 continue
-            if record is None or record.last_started is None or now >= record.last_started + job.interval:
+            # A start in the future means the clock was wrong when it was
+            # written: the job must not sit idle until the clock catches up.
+            if record is None or record.last_started is None or record.last_started > now or now >= record.last_started + job.interval:
                 started.append(self._start(job))
         return started
 

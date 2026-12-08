@@ -48,6 +48,20 @@ app:
   # One line on what this app is for, shown on the About screen. [live]
   description: ""
 
+  # The app's color: its icon, and the main color of the Mono theme. Empty
+  # picks one of app.look's colors from app.name, the same one every time;
+  # set #rrggbb to choose. [live]
+  accent: ""
+
+  # The letters on the app's icon. Empty takes them from app.name: the first
+  # letters of its first two words ("TodoBoard" and "Todo board" are TB).
+  # One to three letters A-Z or digits. To use a logo instead, put a square
+  # static/icon.png (512px or larger) in place. [live]
+  initials: ""
+
+  # How the app looks: style1 or style2. [live]
+  look: "style1"
+
   # Adds About to the menu: the description above, the version, the source
   # repository and the API reference. [live]
   show_about: false

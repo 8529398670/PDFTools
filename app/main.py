@@ -114,7 +114,8 @@ def build_app(
         # runs before anything touches the database, so a flood is cheap to
         # refuse; then the caller is resolved once for every route behind it;
         # then each request is written to the activity log, knowing who made
-        # it; and only then can maintenance mode refuse it, knowing who asked.
+        # it; then maintenance mode can refuse it, knowing who asked; and only after
+        # that does a viewer's write get its 403, so during maintenance it gets the 503.
         middleware=[
             Middleware(RequestID),
             Middleware(NoStore),
@@ -124,8 +125,8 @@ def build_app(
             Middleware(RateLimit, settings=settings, logger=logger),
             Middleware(LoadActor, store=store, settings=settings),
             Middleware(RequestLog, settings=settings, logger=logger),
-            Middleware(ViewOnly),
             Middleware(Maintenance, store=store, settings=settings),
+            Middleware(ViewOnly),
         ],
         exception_handlers=EXCEPTION_HANDLERS,
         lifespan=lifespan,

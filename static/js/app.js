@@ -170,6 +170,7 @@ const App = {
     this.showAnnouncement( me );
     Dom.get( "announcement-dismiss" ).addEventListener( "click" , () => this.onDismissAnnouncement() );
     Dom.show( Dom.get( "app-nav" ) , true );
+    this.showViewOnly( me );
     this.labelAccount();
     ThemeEditor.init( me );
     Shortcuts.signedIn( me );
@@ -206,12 +207,6 @@ const App = {
     loading.push( Runs.init( me ) );
     loading.push( Retention.init( me ) );
     About.init( me );
-
-    // A viewer looks and changes nothing: the server refuses every write with
-    // 403 view_only, so the controls that would write (data-write) are hidden
-    // and a badge says why.
-    document.documentElement.toggleAttribute( "data-view-only" , me.role === "viewer" );
-    Dom.show( Dom.get( "view-only-badge" ) , me.role === "viewer" );
 
     if ( me.role === "admin" ) {
       Dom.show( Dom.get( "admin-panel" ) , true );
@@ -386,6 +381,17 @@ const App = {
     if ( App.currentUser.invite_links_enabled !== false ) await Invites.refresh();
   },
 
+  // A viewer may read and change nothing (the server answers 403 view_only).
+  // Every control that writes carries data-write, and style.css hides them
+  // all under <html data-view-only>.
+  showViewOnly( me ) {
+    const viewOnly = me.role === "viewer";
+    document.documentElement.toggleAttribute( "data-view-only" , viewOnly );
+    Dom.show( Dom.get( "view-only-banner" ) , viewOnly );
+    Dom.text( Dom.get( "display-name-text" ) , me.display_name );
+    Dom.show( Dom.get( "display-name-text" ) , viewOnly );
+  },
+
   async refreshUsers() {
     const body = Dom.get( "users-table" ).querySelector( "tbody" );
     await Pager.load( "users-table" , "users" , ( offset ) => Api.listUsers( offset , Pager.params( "users-table" ) ) , function ( user ) {
@@ -470,39 +476,35 @@ const App = {
       } );
 
       // Who may change what follows the delete rules, but any admin may make
-      // another. Both ask first and neither can undo: becoming an admin ends
-      // their sessions, which nothing brings back.
+      // another. The Role column is a picker: admin, user or viewer. Making
+      // or unmaking an admin, or a viewer, asks first; none of it can be
+      // undone from here, since becoming an admin ends their sessions.
       const mayManage = user.role !== "admin" || App.currentUser.is_owner;
-      // The role picker: admin, user or viewer. Becoming an admin and losing
-      // admin rights each ask with their own words; user and viewer swap with
-      // the plain question.
-      const rolePicker = isProtected || !mayManage ? null : Dom.el( "select" , {
+      const ownerLabel = I18n.get( "admin.owner_label" );
+      const roleLabel = ( role ) => I18n.get( "admin.role_" + role ) || role;
+      const roleText = user.owner && ownerLabel !== "" ? roleLabel( user.role ) + " (" + ownerLabel + ")" : roleLabel( user.role );
+      const roleCell = isProtected || !mayManage ? Dom.el( "span" , { text: roleText } ) : Dom.el( "select" , {
         class: "form-select form-select-sm w-auto",
-        attrs: { "aria-label": I18n.get( "admin.role_select_label" ).replace( "{name}" , () => user.display_name ) },
-        children: [ "admin" , "user" , "viewer" ].map( ( role ) => {
-          const option = Dom.el( "option" , { text: I18n.get( "admin.role_" + role ) , attrs: { value: role } } );
-          option.selected = role === user.role;
-          return option;
-        } ),
+        attrs: { "aria-label": I18n.get( "admin.role_picker_label" ).replace( "{name}" , () => user.display_name ) },
+        children: [ "user" , "viewer" , "admin" ].map( ( role ) => Dom.el( "option" , { attrs: { value: role } , text: roleLabel( role ) } ) ),
         on: { change: async function ( event ) {
-          const picker = event.target;
-          const newRole = picker.value;
-          const words = newRole === "admin" ? "admin.make_admin_confirm" : user.role === "admin" ? "admin.make_user_confirm" : "admin.role_confirm";
-          const question = I18n.get( words ).replace( "{name}" , () => user.display_name ).replace( "{role}" , () => newRole );
-          if ( !( await Dom.confirm( question ) ) ) {
-            picker.value = user.role;
+          const picked = event.target.value;
+          const confirmKey = picked === "admin" ? "admin.make_admin_confirm" : user.role === "admin" ? "admin.make_user_confirm" : picked === "viewer" ? "admin.make_viewer_confirm" : "";
+          if ( confirmKey !== "" && !( await Dom.confirm( I18n.get( confirmKey ).replace( "{name}" , () => user.display_name ) ) ) ) {
+            event.target.value = user.role;
             return;
           }
           try {
-            await Api.setUserRole( user.id , newRole );
+            await Api.setUserRole( user.id , picked );
             await App.refreshAfterUserChange();
-            Dom.toast( I18n.get( "admin.role_changed_toast" ).replace( "{name}" , () => user.display_name ).replace( "{role}" , newRole ) , "ok" );
+            Dom.toast( I18n.get( "admin.role_changed_toast" ).replace( "{name}" , () => user.display_name ).replace( "{role}" , roleLabel( picked ) ) , "ok" );
           } catch ( error ) {
-            picker.value = user.role;
+            event.target.value = user.role;
             App.showError( error.message );
           }
         } },
       } );
+      if ( roleCell.tagName === "SELECT" ) roleCell.value = user.role;
 
       // Your own name is on the Account screen. It edits in place, and is
       // built with textContent: a display name is user-controlled input.
@@ -565,20 +567,18 @@ const App = {
         on: { click: () => Sessions.showFor( user ) },
       } );
 
-      const ownerLabel = I18n.get( "admin.owner_label" );
-      const roleText = user.owner && ownerLabel !== "" ? user.role + " (" + ownerLabel + ")" : user.role;
 
       // Built with createElement + textContent, never an HTML string: a
       // display name is user-controlled input.
       const status = [ Dom.badge( I18n.get( statusKey ) , statusTone ) ];
       if ( user.two_factor ) status.push( Dom.el( "span" , { class: "ms-1" , children: [ Dom.badge( I18n.get( "admin.two_factor_badge" ) , "secondary" ) ] } ) );
       if ( user.kind === "service" ) status.push( Dom.el( "span" , { class: "ms-1" , children: [ Dom.badge( I18n.get( "admin.service_badge" ) , "info" ) ] } ) );
-      if ( user.expires_at && !user.expired ) status.push( Dom.el( "div" , { class: "small text-body-secondary" , children: [ document.createTextNode( I18n.get( "admin.expires_line" ).split( "{when}" )[ 0 ] ) , Dom.when( user.expires_at ) ] } ) );
+      if ( user.expires_at && !user.expired ) status.push( Dom.el( "div" , { class: "small text-body-secondary" , text: I18n.get( "admin.expires_note" ).replace( "{date}" , () => new Date( user.expires_at ).toLocaleString() ) } ) );
       if ( user.login_link ) status.push( Dom.el( "div" , { class: "small text-body-secondary" , text: LoginLinks.live( user.login_link , "live" ) } ) );
 
       body.appendChild( Dom.el( "tr" , { children: [
         Dom.el( "td" , { children: [ nameCell ] } ),
-        Dom.el( "td" , rolePicker ? { children: [ rolePicker ] } : { text: roleText } ),
+        Dom.el( "td" , { children: [ roleCell ] } ),
         Dom.el( "td" , { children: status } ),
         Dom.el( "td" , { class: "text-nowrap" , children: [ Dom.when( user.created_at ) ] } ),
         Dom.el( "td" , { children: [

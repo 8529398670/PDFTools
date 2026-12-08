@@ -48,6 +48,10 @@
       "route": "POST /api/files/{file_id}/chunks/{index}"
     },
     {
+      "reason": "Revokes the calling key: over MCP it would end the connection's own key.",
+      "route": "POST /api/keys/self/revoke"
+    },
+    {
       "reason": "Makes an API key's credential, which no MCP tool does.",
       "route": "POST /api/keys/self/rotate"
     },
@@ -2417,7 +2421,7 @@
         "readOnlyHint": true,
         "title": "List your files"
       },
-      "description": "Your uploaded files, a page at a time: id, name, type, size, state (uploading or ready) and when. next is the offset of the following page, or null on the last one.",
+      "description": "Your uploaded files, a page at a time: id, name, type, size, state (always ready: a file still uploading is not listed) and when. next is the offset of the following page, or null on the last one.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2725,10 +2729,52 @@
       "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Make a short-lived key for an agent"
+      },
+      "description": "Makes an agent key: acts as the same account as the calling key, an hour by default (expires_in_minutes, 1-1440, never past the calling key's expiry), with the calling key's role or a lower one. Use it to call this HTTP API directly, with Authorization: Bearer <credential>, for bulk work, large data or a route that has no MCP tool. It is revoked with the calling key, cannot make agent keys itself, and a key holds at most 5 live ones. Answers the key and its credential (shown only now), the server's base_url, the API reference's address and the address that revokes it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_in_minutes": {
+            "description": "1-1440 (24 hours). Default 60. Never later than the calling key's own expiry.",
+            "maximum": 1440,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "A label for the key list. Default: Agent key.",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "role": {
+            "description": "Default: the calling key's role. May be lower, never higher.",
+            "enum": [
+              "admin",
+              "user",
+              "viewer"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "mint_api_key",
+      "route": "POST /api/keys/self/mint",
+      "title": "Make a short-lived key for an agent"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
         "readOnlyHint": true,
         "title": "Your storage"
       },
-      "description": "How many bytes your files use, and your quota (0 is no limit).",
+      "description": "How many bytes your files use, and your quota (files.quota_bytes_per_user, always above 0).",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},

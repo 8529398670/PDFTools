@@ -75,6 +75,10 @@
     "schemas": {
       "APIKey": {
         "properties": {
+          "agent_key": {
+            "description": "A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent on MCP.",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -142,6 +146,7 @@
           }
         },
         "required": [
+          "agent_key",
           "created_at",
           "expired",
           "id",
@@ -152,6 +157,118 @@
           "name",
           "revoked",
           "role",
+          "user_id"
+        ],
+        "type": "object"
+      },
+      "AgentKey": {
+        "properties": {
+          "agent_key": {
+            "description": "A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent on MCP.",
+            "type": "boolean"
+          },
+          "api_doc_url": {
+            "description": "The API reference as Markdown; read it with the same Authorization header.",
+            "type": "string",
+            "x-feature": "openapi"
+          },
+          "base_url": {
+            "description": "This server's address. Every route in the API reference is under it.",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "The admin who made this key for its owner. Absent if the owner made it.",
+            "type": "integer"
+          },
+          "created_by_name": {
+            "type": "string"
+          },
+          "credential": {
+            "description": "Shown in this response only, and never recoverable.",
+            "type": "string"
+          },
+          "display_name": {
+            "description": "The key's owner. On the admin list only.",
+            "type": "string"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "may_mint_keys": {
+            "description": "Whether this key may make keys for other accounts. Only the owner switches it on.",
+            "type": "boolean"
+          },
+          "may_sign_in": {
+            "description": "Whether this key may make a login link for its own account.",
+            "type": "boolean"
+          },
+          "minted_by_key": {
+            "description": "The key that made this one, or empty. Revoking that key revokes this one.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revoke_url": {
+            "description": "POST here with the new key, body {}, to revoke it when the job is done.",
+            "type": "string"
+          },
+          "revoked": {
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "user",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "usage": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent_key",
+          "base_url",
+          "created_at",
+          "credential",
+          "expired",
+          "id",
+          "live",
+          "may_mint_keys",
+          "may_sign_in",
+          "minted_by_key",
+          "name",
+          "revoke_url",
+          "revoked",
+          "role",
+          "usage",
           "user_id"
         ],
         "type": "object"
@@ -230,7 +347,8 @@
               "invalid",
               "conflict",
               "rate_limited",
-              "forbidden"
+              "forbidden",
+              "maintenance"
             ],
             "type": "string"
           },
@@ -633,6 +751,12 @@
       },
       "Maintenance": {
         "properties": {
+          "code": {
+            "enum": [
+              "maintenance"
+            ],
+            "type": "string"
+          },
           "error": {
             "type": "string"
           },
@@ -645,6 +769,7 @@
           }
         },
         "required": [
+          "code",
           "error",
           "maintenance"
         ],
@@ -690,7 +815,7 @@
             "type": "boolean"
           },
           "capabilities": {
-            "description": "The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, user_theme, owner_sign_in.",
+            "description": "The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, owner_sign_in, user_theme.",
             "items": {
               "type": "string"
             },
@@ -992,6 +1117,10 @@
       },
       "NewAPIKey": {
         "properties": {
+          "agent_key": {
+            "description": "A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent on MCP.",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -1063,6 +1192,7 @@
           }
         },
         "required": [
+          "agent_key",
           "created_at",
           "credential",
           "expired",
@@ -2862,7 +2992,7 @@
     },
     "/api/account/storage": {
       "get": {
-        "description": "How many bytes your files use, and your quota (0 is no limit).",
+        "description": "How many bytes your files use, and your quota (files.quota_bytes_per_user, always above 0).",
         "operationId": "get_api_account_storage",
         "responses": {
           "200": {
@@ -10562,7 +10692,7 @@
     },
     "/api/files": {
       "get": {
-        "description": "Your uploaded files, a page at a time: id, name, type, size, state (uploading or ready) and when. next is the offset of the following page, or null on the last one.",
+        "description": "Your uploaded files, a page at a time: id, name, type, size, state (always ready: a file still uploading is not listed) and when. next is the offset of the following page, or null on the last one.",
         "operationId": "get_api_files",
         "parameters": [
           {
@@ -12395,6 +12525,164 @@
         "tags": [
           "API keys"
         ]
+      },
+      "x-feature": "api_keys"
+    },
+    "/api/keys/self/mint": {
+      "post": {
+        "description": "Makes an agent key: acts as the same account as the calling key, an hour by default (expires_in_minutes, 1-1440, never past the calling key's expiry), with the calling key's role or a lower one. Use it to call this HTTP API directly, with Authorization: Bearer <credential>, for bulk work, large data or a route that has no MCP tool. It is revoked with the calling key, cannot make agent keys itself, and a key holds at most 5 live ones. Answers the key and its credential (shown only now), the server's base_url, the API reference's address and the address that revokes it.",
+        "operationId": "post_api_keys_self_mint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "expires_in_minutes": {
+                    "description": "1-1440 (24 hours). Default 60. Never later than the calling key's own expiry.",
+                    "maximum": 1440,
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "A label for the key list. Default: Agent key.",
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  "role": {
+                    "description": "Default: the calling key's role. May be lower, never higher.",
+                    "enum": [
+                      "admin",
+                      "user",
+                      "viewer"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentKey"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Make a short-lived key for an agent",
+        "tags": [
+          "API keys"
+        ]
+      },
+      "x-feature": "api_keys"
+    },
+    "/api/keys/self/revoke": {
+      "post": {
+        "description": "Revokes the calling key at once, with the keys, login links and invite links it made. A viewer key may call it.",
+        "operationId": "post_api_keys_self_revoke",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Revoke the calling key",
+        "tags": [
+          "API keys"
+        ],
+        "x-mcp-http": "Revokes the calling key: over MCP it would end the connection's own key."
       },
       "x-feature": "api_keys"
     },

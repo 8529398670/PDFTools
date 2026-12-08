@@ -137,6 +137,65 @@
   --bs-border-color-translucent: var(--app-border);
 }
 
+/*
+  Shape, depth, space and motion: the tokens every rule below and every new
+  page uses, so no page invents its own corner, shadow or gap. The look is
+  soft: round corners, shadows tinted with the theme's second color rather
+  than grey, and short, gentle movement. app.look style2 swaps in the style2
+  values (the [data-look="style2"] block below). references/ui.md has the
+  rules.
+
+  Bootstrap's own radius and shadow variables are pointed at them, so its
+  inputs, cards, modals and dropdowns follow too. Buttons keep their own
+  corners, which a theme sets (--app-btn-radius).
+*/
+:root, :root[data-bs-theme="dark"] {
+  --app-space-1: 0.25rem;
+  --app-space-2: 0.5rem;
+  --app-space-3: 0.75rem;
+  --app-space-4: 1rem;
+  --app-space-5: 1.5rem;
+  --app-space-6: 2rem;
+  --app-space-7: 3rem;
+  --app-radius-sm: 0.625rem;
+  --app-radius: 1rem;
+  --app-radius-lg: 1.5rem;
+  --app-radius-pill: 50rem;
+  --app-shadow-sm: 0 1px 2px rgba(24, 18, 32, 0.05);
+  --app-shadow: 0 1px 2px rgba(24, 18, 32, 0.04), 0 6px 18px color-mix(in srgb, var(--app-second) 12%, transparent);
+  --app-shadow-lg: 0 2px 6px rgba(24, 18, 32, 0.06), 0 16px 40px color-mix(in srgb, var(--app-second) 18%, transparent);
+  --app-duration: 180ms;
+  --app-ease: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --bs-border-radius: var(--app-radius-sm);
+  --bs-border-radius-sm: calc(var(--app-radius-sm) * 0.7);
+  --bs-border-radius-lg: var(--app-radius);
+  --bs-border-radius-xl: var(--app-radius-lg);
+  --bs-border-radius-pill: var(--app-radius-pill);
+  --bs-box-shadow-sm: var(--app-shadow-sm);
+  --bs-box-shadow: var(--app-shadow);
+  --bs-box-shadow-lg: var(--app-shadow-lg);
+}
+:root[data-bs-theme="dark"] {
+  --app-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
+  --app-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+/* app.look style2 (server/brand sets data-look from it). */
+:root[data-look="style2"] {
+  --app-radius-sm: 0.375rem;
+  --app-radius: 0.5rem;
+  --app-radius-lg: 0.75rem;
+  --app-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --app-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --app-shadow-lg: 0 4px 12px rgba(15, 23, 42, 0.08), 0 12px 32px rgba(15, 23, 42, 0.08);
+  --app-duration: 150ms;
+  --app-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+:root[data-look="style2"][data-bs-theme="dark"] {
+  --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.2);
+  --app-shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.3);
+}
+
 /* Bootstrap draws links from an -rgb triple, which a hex token cannot fill. */
 a:not([class]) { color: var(--app-link); }
 a:not([class]):hover { color: var(--bs-link-hover-color); }
@@ -329,6 +388,49 @@ progress { accent-color: var(--app-second); }
   background: var(--app-nested);
 }
 
+/* The soft look: floating cards with a faint edge, round panels and pills,
+   and controls that answer a press. */
+.card {
+  --bs-card-border-radius: var(--app-radius);
+  --bs-card-inner-border-radius: calc(var(--app-radius) - 1px);
+  --bs-card-border-color: color-mix(in srgb, var(--app-border) 55%, transparent);
+  --bs-card-cap-bg: transparent;
+  box-shadow: var(--app-shadow);
+}
+.modal { --bs-modal-border-radius: var(--app-radius-lg); --bs-modal-inner-border-radius: calc(var(--app-radius-lg) - 1px); --bs-modal-box-shadow: var(--app-shadow-lg); --bs-modal-border-color: transparent; }
+.dropdown-menu { --bs-dropdown-border-radius: var(--app-radius); --bs-dropdown-box-shadow: var(--app-shadow-lg); box-shadow: var(--app-shadow-lg); padding: var(--app-space-2); }
+.dropdown-item { border-radius: var(--app-radius-sm); }
+.toast { --bs-toast-border-radius: var(--app-radius); --bs-toast-box-shadow: var(--app-shadow-lg); }
+.alert { --bs-alert-border-radius: var(--app-radius); }
+.badge { --bs-badge-border-radius: var(--app-radius-pill); --bs-badge-padding-x: 0.7em; }
+.btn, .nav-link, .dropdown-item, .form-control, .form-select, .form-check-input, .card, .inline-edit-icon {
+  transition: color var(--app-duration) var(--app-ease), background-color var(--app-duration) var(--app-ease),
+    border-color var(--app-duration) var(--app-ease), box-shadow var(--app-duration) var(--app-ease),
+    transform var(--app-duration) var(--app-ease), opacity var(--app-duration) var(--app-ease);
+}
+.btn:active:not(:disabled):not(.btn-link) { transform: scale(0.97); }
+.app-sidebar .nav-link { border-radius: var(--app-radius-sm); }
+/* A whole card that is one link or button: it lifts toward the pointer. */
+.app-lift { cursor: pointer; }
+.app-lift:hover, .app-lift:focus-visible { transform: translateY(-2px); box-shadow: var(--app-shadow-lg); }
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled), .app-lift:hover, .app-lift:focus-visible { transform: none; }
+}
+/* The style2 look: a fine full edge, no press or lift; a lifting card's edge
+   and shadow deepen instead. */
+[data-look="style2"] .card { --bs-card-border-color: var(--app-border); }
+[data-look="style2"] .btn:active:not(:disabled):not(.btn-link) { transform: none; }
+[data-look="style2"] .app-lift:hover, [data-look="style2"] .app-lift:focus-visible {
+  transform: none;
+  border-color: color-mix(in srgb, var(--app-accent) 35%, var(--app-border));
+}
+
+/* The app's icon (server/brand) beside its name: the navbar, the docs pages
+   and the error page. */
+.app-brand { display: inline-flex; align-items: center; gap: var(--app-space-2); min-width: 0; }
+.app-brand-mark { width: 1.75rem; height: 1.75rem; flex: none; border-radius: 0.5rem; }
+.app-brand-mark-lg { width: 4rem; height: 4rem; border-radius: 1.1rem; box-shadow: var(--app-shadow-lg); }
+
 /* The hidden attribute loses to Bootstrap's display utilities (.d-flex and
    friends are !important and come later), so make it win again: app code
    shows and hides whole sections with it. */
@@ -380,10 +482,6 @@ progress { accent-color: var(--app-second); }
 .nav-link-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .nav-link-sub { font-size: 0.8rem; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-link-sub:empty { display: none; }
-/* A viewer changes nothing (the server's ViewOnly guard refuses it with 403
-   view_only), so the controls that would, marked data-write, are not shown.
-   App.init sets data-view-only on <html> for a viewer. */
-html[data-view-only] [data-write] { display: none !important; }
 .sidebar-heading {
   margin: 1rem 0 0.25rem;
   padding: 0 var(--bs-nav-link-padding-x);
@@ -808,3 +906,11 @@ a.tool-card:hover, a.tool-card:focus-visible { border-color: var(--bs-primary); 
 .tool-card-todo .tool-icon { color: var(--bs-secondary-color); }
 .tool-mode-cell { min-width: 11rem; }
 @media (prefers-reduced-motion: reduce) { .tool-card { transition: none; } }
+
+/* A viewer reads and changes nothing (role viewer): app.js marks <html>
+   data-view-only, and every control that writes carries data-write. The
+   server refuses those calls anyway (403 view_only); this only keeps them out
+   of sight. Bootstrap has no class for "hidden under a parent's state". */
+[data-view-only] [data-write] {
+  display: none !important;
+}

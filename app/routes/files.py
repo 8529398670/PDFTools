@@ -168,7 +168,7 @@ class MyStorage(Reply):
 @route(
     "GET /api/account/storage", summary="Your storage",
     tag="Files", feature="files",
-    description="How many bytes your files use, and your quota (0 is no limit).",
+    description="How many bytes your files use, and your quota (files.quota_bytes_per_user, always above 0).",
     mcp="my_storage", read_only=True, enabled=files_on,
 )
 def my_storage(request: Request) -> MyStorage:
@@ -225,7 +225,7 @@ class FilesReply(Paged):
 @route(
     "GET /api/files", summary="List your files",
     tag="Files", feature="files",
-    description="Your uploaded files, a page at a time: id, name, type, size, state (uploading or ready) "
+    description="Your uploaded files, a page at a time: id, name, type, size, state (always ready: a file still uploading is not listed) "
     "and when. next is the offset of the following page, or null on the last one.",
     mcp="files_list", read_only=True, enabled=files_on,
 )

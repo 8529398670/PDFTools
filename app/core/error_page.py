@@ -27,14 +27,19 @@ TEMPLATE = """<!doctype html>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light" />
-  <title>%TITLE%</title>
-  <link rel="icon" href="/favicon.ico" />
+  <title>%TAB%</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <script src="/js/brand.js"></script>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/vendor/bootstrap.min.css" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <main class="container py-5 text-center">
+    <img class="app-brand-mark app-brand-mark-lg mb-4" src="/icon.svg" alt="" width="64" height="64" />
     <h1 class="h3">%TITLE%</h1>
     <p class="text-body-secondary">%MESSAGE%</p>%REFERENCE%
     <a class="btn btn-primary" href="/">%HOME%</a>
@@ -70,6 +75,15 @@ def _section(status: int) -> str:
     return "other"
 
 
+def _tab(language: Language, title: str) -> str:
+    """The browser tab's text: the page and the app, as every screen names
+    itself (nav.page_title in language.yaml)."""
+    form = language.get("nav.page_title")
+    if "{screen}" not in form:
+        return title
+    return form.replace("{screen}", title).replace("{app}", language.get("app.title"))
+
+
 def render(language: Language, status: int, reference: str = "") -> str:
     """The page for a status. reference is the request id, shown on a 5xx so
     a person has something to quote; empty leaves the line out."""
@@ -78,8 +92,10 @@ def render(language: Language, status: int, reference: str = "") -> str:
     if reference and status >= 500:
         text = language.get("error_page.reference").replace("{reference}", reference)
         reference_line = f'\n    <p class="small text-body-secondary">{escape(text)}</p>'
+    title = language.get(f"error_page.{name}_title")
     return (
-        TEMPLATE.replace("%TITLE%", escape(language.get(f"error_page.{name}_title")))
+        TEMPLATE.replace("%TAB%", escape(_tab(language, title)))
+        .replace("%TITLE%", escape(title))
         .replace("%MESSAGE%", escape(language.get(f"error_page.{name}_message")))
         .replace("%REFERENCE%", reference_line)
         .replace("%HOME%", escape(language.get("error_page.home")))

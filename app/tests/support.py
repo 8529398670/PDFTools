@@ -59,6 +59,9 @@ def sample_value(key: Any) -> Any:
     special = {
         "server.public_url": "https://app.example.com",
         "app.repo": "https://github.com/you/app",
+        "app.accent": "#7ab8ef",
+        "app.initials": "TB",
+        "app.look": "style2",
         "server.trusted_proxies": ["10.0.0.0/8"],
         "server.proxy_header": "X-Real-IP",
         "server.maintenance": "read_only",

@@ -35,13 +35,13 @@ from starlette.responses import Response
 from app.apidocs import ADMIN, KEY_ONLY, PATH, QUERY, SESSION_ONLY, Reply, route
 from app.apidocs import Request as RequestType
 from app.core.db import Store
-from app.core.error_codes import CODE_OWNER_PROTECTED, CODE_OWNER_REQUIRED
+from app.core.error_codes import CODE_KEY_MINTING_OFF, CODE_OWNER_PROTECTED, CODE_OWNER_REQUIRED
 from app.core.logs import KIND_ADMIN, KIND_AUTH
 from app.core.security import Guard, RequireKeyMinting, actor_from
 from app.models import RestoreError, api_keys, to_iso, users
 from app.routes.admin import DateTime, OkReply, UserIDPath
 from app.routes.helpers import refuse_key_born
-from app.routes.helpers import Dir, Page, Paged, Refused, act_on_refusals, get_config, get_store, match_rows, not_found, restore_refusal, sorted_page
+from app.routes.helpers import Dir, Page, Paged, Refused, act_on_refusals, get_config, get_store, match_rows, not_found, restore_refusal, service_account_refusal, sorted_page
 from app.routes.logs import audit
 
 
@@ -83,6 +83,7 @@ class APIKey(Reply, kw_only=True):
     may_sign_in: Annotated[bool, Meta(description="Whether this key may make a login link for its own account.")]
     may_mint_keys: Annotated[bool, Meta(description="Whether this key may make keys for other accounts. Only the owner switches it on.")]
     minted_by_key: Annotated[str, Meta(description="The key that made this one, or empty. Revoking that key revokes this one.")]
+    agent_key: Annotated[bool, Meta(description="A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent on MCP.")]
 
 
 class NewAPIKey(APIKey, kw_only=True):
@@ -104,6 +105,7 @@ def api_key_row(key: api_keys.APIKey, display_name: str = "") -> APIKey:
         may_sign_in=key.may_sign_in,
         may_mint_keys=key.may_mint_keys,
         minted_by_key=key.minted_by_key,
+        agent_key=key.agent_key,
     )
     for field_name in ("expires_at", "last_used_at", "revoked_at"):
         value = getattr(key, field_name)
@@ -405,6 +407,8 @@ def set_my_key_sign_in(request: Request, body: SetKeySignIn) -> APIKey:
         raise Refused(400, "only a live key can be allowed to make sign-in links") from None
     except api_keys.APIKeyMintedError as refusal:
         raise Refused(400, str(refusal)) from None
+    except users.ServiceAccountError:
+        raise service_account_refusal() from None
     if key is None:
         raise Refused(404, "no such api key")
     audit(request, KIND_AUTH, "api key sign-in links changed", {"key_id": key.id, "may_sign_in": key.may_sign_in})
@@ -711,3 +715,98 @@ def rotate_my_key(request: Request, body: KeyIDPath) -> RotatedKey:
         raise Refused(400, str(refusal)) from None
     audit(request, KIND_AUTH, "api key rotated", {"key_id": key.id})
     return RotatedKey(credential=credential)
+
+
+class MintAgentKey(RequestType):
+    """Every field is optional: an agent that just wants a key asks with {}."""
+
+    name: Annotated[str, Meta(max_length=80, description="A label for the key list. Default: Agent key.", extra={"error": "name must be 1-80 characters"})] | UnsetType = UNSET
+    role: Annotated[Literal["admin", "user", "viewer"], Meta(description="Default: the calling key's role. May be lower, never higher.", extra={"error": "role must be admin, user or viewer"})] | UnsetType = UNSET
+    expires_in_minutes: Annotated[int, Meta(ge=1, le=1440, description="1-1440 (24 hours). Default 60. Never later than the calling key's own expiry.", extra={"error": "expires_in_minutes must be 1-1440"})] | None = None
+
+
+class AgentKey(NewAPIKey, kw_only=True):
+    """The new key, its credential, and what an agent needs to use it without
+    knowing anything else about this server."""
+
+    api_name: ClassVar[str] = "AgentKey"
+    base_url: Annotated[str, Meta(description="This server's address. Every route in the API reference is under it.")]
+    api_doc_url: Annotated[str, Meta(description="The API reference as Markdown; read it with the same Authorization header.", extra_json_schema={"x-feature": "openapi"})] | UnsetType = UNSET
+    revoke_url: Annotated[str, Meta(description="POST here with the new key, body {}, to revoke it when the job is done.")]
+    usage: str
+
+
+AGENT_KEY_NAME = "Agent key"
+
+
+@route(
+    "POST /api/keys/self/mint", summary="Make a short-lived key for an agent",
+    tag="API keys", access=KEY_ONLY, feature="api_keys", status=201,
+    description="Makes an agent key: acts as the same account as the calling key, an hour by default "
+    "(expires_in_minutes, 1-1440, never past the calling key's expiry), with the calling key's role "
+    "or a lower one. Use it to call this HTTP API directly, with Authorization: Bearer <credential>, "
+    "for bulk work, large data or a route that has no MCP tool. It is revoked with the calling key, "
+    "cannot make agent keys itself, and a key holds at most 5 live ones. Answers the key and its "
+    "credential (shown only now), the server's base_url, the API reference's address and the "
+    "address that revokes it.",
+    mcp="mint_api_key",
+)
+def mint_self_agent_key(request: Request, body: MintAgentKey) -> AgentKey:
+    """A key making a short-lived key for itself (spec KEY-31): an agent on MCP
+    holds a key it cannot see, so this is how it gets one it can use from a
+    script or a VM for bulk work, or for a route with no tool. The rules are
+    api_keys.mint_agent_key's."""
+    actor = actor_from(request)
+    name = (body.name or "").strip() if isinstance(body.name, str) else ""
+    name = name or AGENT_KEY_NAME
+    if not api_keys.valid_name(name):
+        raise Refused(400, "name must be 1-80 characters", field="name")
+    role = actor.role
+    if isinstance(body.role, str):
+        if users.role_rank(body.role) > users.role_rank(actor.role):
+            raise Refused(400, f"role cannot be above the calling key's ({actor.role})", field="role")
+        role = body.role
+    ttl_seconds = api_keys.AGENT_KEY_DEFAULT_TTL_SECONDS
+    if body.expires_in_minutes is not None:
+        ttl_seconds = body.expires_in_minutes * 60
+        if ttl_seconds < 60 or ttl_seconds > api_keys.AGENT_KEY_MAX_TTL_SECONDS:
+            raise Refused(400, "expires_in_minutes must be 1-1440", field="expires_in_minutes")
+    try:
+        credential, key = api_keys.mint_agent_key(get_store(request), actor.api_key, name, role, ttl_seconds)
+    except api_keys.AgentKeyMintsError as refusal:
+        raise Refused(403, str(refusal), code=CODE_KEY_MINTING_OFF) from None
+    except (api_keys.ParentKeyDeadError, api_keys.APIKeyDisabledError) as refusal:
+        raise Refused(403, str(refusal)) from None
+    except (api_keys.AgentKeyLimitError, api_keys.APIKeyLimitError) as refusal:
+        raise Refused(400, str(refusal)) from None
+    except api_keys.APIKeyRoleError:
+        raise Refused(400, "role cannot be above the account's own", field="role") from None
+    base = str(request.base_url).rstrip("/")
+    audit(request, KIND_ADMIN, "agent key minted", {"key_id": key.id, "name": key.name, "role": key.role, "minted_by_key": key.minted_by_key})
+    # The credential appears here and nowhere else, ever.
+    return AgentKey(
+        **msgspec.structs.asdict(api_key_row(key)),
+        credential=credential,
+        base_url=base,
+        api_doc_url=base + "/api/api.md",
+        revoke_url=base + "/api/keys/self/revoke",
+        usage="Send Authorization: Bearer <credential> to any route under base_url, as described in the API reference. POST {} to revoke_url with this key when the job is done.",
+    )
+
+
+@route(
+    "POST /api/keys/self/revoke", summary="Revoke the calling key",
+    tag="API keys", access=KEY_ONLY, feature="api_keys",
+    description="Revokes the calling key at once, with the keys, login links and invite links it made. "
+    "A viewer key may call it.",
+    mcp_http="Revokes the calling key: over MCP it would end the connection's own key.",
+)
+def revoke_self(request: Request) -> OkReply:
+    """A key revoking itself (spec KEY-34), and with it everything it made:
+    what an agent does with its agent key when the job is done. Over MCP it
+    would end the connection's own key, so it has no tool."""
+    actor = actor_from(request)
+    key_id = actor.key_id
+    api_keys.revoke_api_key(get_store(request), key_id)
+    audit(request, KIND_ADMIN, "api key revoked", {"key_id": key_id, "self": True})
+    return OkReply(ok=True)

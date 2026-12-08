@@ -27,7 +27,9 @@ const DocsPage = {
       return;
     }
     const title = I18n.get( page.title );
-    document.title = title;
+    // The tab names the page and the app, like every screen (nav.page_title).
+    const tab = I18n.get( "nav.page_title" );
+    document.title = tab !== "" ? tab.replace( "{screen}" , title ).replace( "{app}" , I18n.get( "app.title" ) ) : title;
     Dom.get( "docs-title" ).textContent = title;
 
     let text;

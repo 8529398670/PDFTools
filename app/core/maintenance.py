@@ -10,8 +10,9 @@ the mode off. Their API keys are refused like anyone's, as on every owner
 route: see RequireOwner. Go's twin is server/routes/maintenance.go and
 server/middleware/maintenance.go.
 
-It sits inside LoadActor because it has to know who is asking, and inside
-RequestLog so a refusal is logged like any other answer. `manage` never comes
+It sits inside LoadActor because it has to know who is asking, inside
+RequestLog so a refusal is logged like any other answer, and in front of
+ViewOnly so a viewer's write meets the 503, not the 403. `manage` never comes
 through here.
 """
 from __future__ import annotations
@@ -26,6 +27,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.core import error_page
 from app.core.config_live import Holder
 from app.core.db import Store
+from app.core.error_codes import CODE_MAINTENANCE, error_body
 from app.core.middleware import static_asset
 from app.models import users
 
@@ -105,5 +107,5 @@ class Maintenance:
         if error_page.wanted(request):
             response = error_page.response(request, 503, headers=headers)
         else:
-            response = JSONResponse({"error": "this app is in maintenance mode", "maintenance": mode}, status_code=503, headers=headers)
+            response = JSONResponse(error_body(503, "this app is in maintenance mode", CODE_MAINTENANCE, maintenance=mode), status_code=503, headers=headers)
         await response(scope, receive, send)

@@ -219,5 +219,30 @@ class EditKeyTest(RoutesTestCase):
         self.assertIsNotNone(api_keys.get_api_key(self.store, key.id).expires_at)
 
 
+class CeilingAndCascadeTest(RoutesTestCase):
+    def test_a_stored_role_that_is_not_one_fails_closed_to_viewer(self) -> None:
+        self.assertEqual(api_keys.narrow_role(users.ROLE_ADMIN, "bogus"), users.ROLE_VIEWER)
+        self.assertEqual(api_keys.narrow_role(users.ROLE_ADMIN, users.ROLE_USER), users.ROLE_USER)
+        self.assertEqual(api_keys.narrow_role(users.ROLE_USER, users.ROLE_ADMIN), users.ROLE_USER)
+        self.assertEqual(api_keys.narrow_role("bogus", users.ROLE_ADMIN), users.ROLE_VIEWER)
+
+    def test_revoking_a_key_clears_the_rights_of_the_keys_it_made(self) -> None:
+        _, parent = api_keys.issue_api_key(self.store, self.owner.id, "parent", users.ROLE_ADMIN, 3600)
+        _, live = api_keys.issue_api_key(self.store, self.user.id, "live", users.ROLE_USER, 3600, minted_by_key=parent.id)
+        _, deleted = api_keys.issue_api_key(self.store, self.user.id, "deleted", users.ROLE_USER, 3600, minted_by_key=parent.id)
+        for key in (live, deleted):
+            with self.store.transaction() as tx:
+                record = tx.get(BUCKET_API_KEYS, key.id)
+                record["may_sign_in"] = record["may_mint_keys"] = True
+                if key is deleted:
+                    record["deleted_at"] = to_iso(utc_now())
+                tx.put(BUCKET_API_KEYS, key.id, record)
+        api_keys.revoke_api_key(self.store, parent.id)
+        for key in (live, deleted):
+            after = api_keys.get_api_key(self.store, key.id)
+            self.assertTrue(after.revoked, key.name)
+            self.assertFalse(after.may_sign_in or after.may_mint_keys, key.name)
+
+
 if __name__ == "__main__":
     unittest.main()

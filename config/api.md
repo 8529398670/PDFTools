@@ -675,6 +675,8 @@ Finish a sign-in with a code
 | POST | [`/api/admin/users/{user_id}/keys`](#post-apiadminusersuser_idkeys) | Make a key for an account | browser session or API key, admins |
 | GET | [`/api/keys`](#get-apikeys) | Your API keys | browser session only, anyone signed in |
 | POST | [`/api/keys`](#post-apikeys) | Create an API key | browser session only, anyone signed in |
+| POST | [`/api/keys/self/mint`](#post-apikeysselfmint) | Make a short-lived key for an agent | API key only, anyone signed in |
+| POST | [`/api/keys/self/revoke`](#post-apikeysselfrevoke) | Revoke the calling key | API key only, anyone signed in |
 | POST | [`/api/keys/self/rotate`](#post-apikeysselfrotate) | Rotate the calling key | API key only, anyone signed in |
 | POST | [`/api/keys/{key_id}/delete`](#post-apikeyskey_iddelete) | Delete one of your keys | browser session only, anyone signed in |
 | POST | [`/api/keys/{key_id}/expiry`](#post-apikeyskey_idexpiry) | Change when one of your keys expires | browser session only, anyone signed in |
@@ -981,6 +983,55 @@ Create an API key
 
 [`NewAPIKey`](#newapikey).
 
+### POST /api/keys/self/mint
+
+Make a short-lived key for an agent
+
+Makes an agent key: acts as the same account as the calling key, an hour by default (expires_in_minutes, 1-1440, never past the calling key's expiry), with the calling key's role or a lower one. Use it to call this HTTP API directly, with Authorization: Bearer <credential>, for bulk work, large data or a route that has no MCP tool. It is revoked with the calling key, cannot make agent keys itself, and a key holds at most 5 live ones. Answers the key and its credential (shown only now), the server's base_url, the API reference's address and the address that revokes it.
+
+|  |  |
+|---|---|
+| Who may call | API key only, anyone signed in |
+| MCP tool | [`mint_api_key`](mcp.md#mint_api_key) |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `expires_in_minutes` | integer or null | no | 1 to 1440 | 1-1440 (24 hours). Default 60. Never later than the calling key's own expiry. |
+| `name` | string | no | at most 80 characters | A label for the key list. Default: Agent key. |
+| `role` | string | no | one of `admin`, `user`, `viewer` | Default: the calling key's role. May be lower, never higher. |
+
+**Reply 201**: Success
+
+[`AgentKey`](#agentkey).
+
+### POST /api/keys/self/revoke
+
+Revoke the calling key
+
+Revokes the calling key at once, with the keys, login links and invite links it made. A viewer key may call it.
+
+|  |  |
+|---|---|
+| Who may call | API key only, anyone signed in |
+| MCP tool | None, HTTP only: Revokes the calling key: over MCP it would end the connection's own key. |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ### POST /api/keys/self/rotate
 
 Rotate the calling key
@@ -1252,7 +1303,7 @@ Off by default. When on, the key may ask POST /api/account/login-link for a link
 
 Your storage
 
-How many bytes your files use, and your quota (0 is no limit).
+How many bytes your files use, and your quota (files.quota_bytes_per_user, always above 0).
 
 |  |  |
 |---|---|
@@ -1576,7 +1627,7 @@ The SHA-256 of each range POST /api/claims asked for. Right, and the file is you
 
 List your files
 
-Your uploaded files, a page at a time: id, name, type, size, state (uploading or ready) and when. next is the offset of the following page, or null on the last one.
+Your uploaded files, a page at a time: id, name, type, size, state (always ready: a file still uploading is not listed) and when. next is the offset of the following page, or null on the last one.
 
 |  |  |
 |---|---|
@@ -4429,6 +4480,7 @@ The shapes the routes above refer to by name.
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `agent_key` | boolean | yes |  | A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent on MCP. |
 | `created_at` | string (date-time) | yes |  |  |
 | `created_by` | integer | no |  | The admin who made this key for its owner. Absent if the owner made it. |
 | `created_by_name` | string | no |  |  |
@@ -4445,6 +4497,34 @@ The shapes the routes above refer to by name.
 | `revoked` | boolean | yes |  |  |
 | `revoked_at` | string (date-time) | no |  |  |
 | `role` | string | yes | one of `admin`, `user`, `viewer` |  |
+| `user_id` | integer | yes |  |  |
+
+### AgentKey
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `agent_key` | boolean | yes |  | A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent on MCP. |
+| `api_doc_url` | string | no |  | The API reference as Markdown; read it with the same Authorization header. |
+| `base_url` | string | yes |  | This server's address. Every route in the API reference is under it. |
+| `created_at` | string (date-time) | yes |  |  |
+| `created_by` | integer | no |  | The admin who made this key for its owner. Absent if the owner made it. |
+| `created_by_name` | string | no |  |  |
+| `credential` | string | yes |  | Shown in this response only, and never recoverable. |
+| `display_name` | string | no |  | The key's owner. On the admin list only. |
+| `expired` | boolean | yes |  |  |
+| `expires_at` | string (date-time) | no |  |  |
+| `id` | string | yes |  |  |
+| `last_used_at` | string (date-time) | no |  |  |
+| `live` | boolean | yes |  |  |
+| `may_mint_keys` | boolean | yes |  | Whether this key may make keys for other accounts. Only the owner switches it on. |
+| `may_sign_in` | boolean | yes |  | Whether this key may make a login link for its own account. |
+| `minted_by_key` | string | yes |  | The key that made this one, or empty. Revoking that key revokes this one. |
+| `name` | string | yes |  |  |
+| `revoke_url` | string | yes |  | POST here with the new key, body {}, to revoke it when the job is done. |
+| `revoked` | boolean | yes |  |  |
+| `revoked_at` | string (date-time) | no |  |  |
+| `role` | string | yes | one of `admin`, `user`, `viewer` |  |
+| `usage` | string | yes |  |  |
 | `user_id` | integer | yes |  |  |
 
 ### BulkReply
@@ -4470,7 +4550,7 @@ The shapes the routes above refer to by name.
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
-| `code` | string | no | one of `not_authenticated`, `not_admin`, `view_only`, `session_only`, `owner_required`, `owner_protected`, `key_minting_off`, `service_account`, `not_found`, `invalid`, `conflict`, `rate_limited`, `forbidden` | On a 4xx: why, for a program to branch on (error is for a person). The list is closed. |
+| `code` | string | no | one of `not_authenticated`, `not_admin`, `view_only`, `session_only`, `owner_required`, `owner_protected`, `key_minting_off`, `service_account`, `not_found`, `invalid`, `conflict`, `rate_limited`, `forbidden`, `maintenance` | On a 4xx: why, for a program to branch on (error is for a person). The list is closed. |
 | `error` | string | yes |  |  |
 | `field` | string | no |  | On a 400 about one field: its name. |
 | `request_id` | string | no |  | On a 5xx: the reference that finds this failure in the log. |
@@ -4590,6 +4670,7 @@ One of these:
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `code` | string | yes | one of `maintenance` |  |
 | `error` | string | yes |  |  |
 | `maintenance` | string | yes | one of `read_only`, `full` |  |
 
@@ -4605,7 +4686,7 @@ One of these:
 | `api_keys_enabled` | boolean | yes |  |  |
 | `auth` | string | yes |  |  |
 | `authenticated` | boolean | yes |  |  |
-| `capabilities` | array of string | yes |  | The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, user_theme, owner_sign_in. |
+| `capabilities` | array of string | yes |  | The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, owner_sign_in, user_theme. |
 | `contract` | integer | yes |  | Which version of the portal contract this app speaks: the Portal contract section of the webserver skills' SKILL.md. |
 | `csrf_token` | string | no |  | Browser sessions only. |
 | `description` | string | yes |  | app.description. Empty when there is none. |
@@ -4665,6 +4746,7 @@ One of these:
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `agent_key` | boolean | yes |  | A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent on MCP. |
 | `created_at` | string (date-time) | yes |  |  |
 | `created_by` | integer | no |  | The admin who made this key for its owner. Absent if the owner made it. |
 | `created_by_name` | string | no |  |  |

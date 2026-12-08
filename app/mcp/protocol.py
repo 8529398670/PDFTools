@@ -15,7 +15,7 @@ half of the spec this server deliberately does not use.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from starlette.concurrency import run_in_threadpool
@@ -32,11 +32,13 @@ SUPPORTED_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 # JSON-RPC error codes. Only these leave the server; anything else that goes
 # wrong inside a tool is a tool result with isError set, which is what the
-# spec asks for so the model can read the failure and react.
+# spec asks for so the model can read the failure and react. A failure outside
+# a tool (one of the methods itself) is INTERNAL_ERROR, its detail in the log.
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
+INTERNAL_ERROR = -32603
 
 
 class RpcError(Exception):
@@ -62,10 +64,10 @@ def _tool_result(value: dict[str, Any], is_error: bool) -> dict[str, Any]:
 
 
 class Server:
-    def __init__(self, registry: Registry, instructions: str = "") -> None:
+    def __init__(self, registry: Registry, instructions: Callable[[Request], str] | None = None) -> None:
         self.registry = registry
-        # Told to every client in initialize: how this server's tools fit
-        # together, which a list of tools alone does not say.
+        # What initialize tells the model before any tool (spec MCP-18), made
+        # from the request so addresses use the host the client reached.
         self.instructions = instructions
 
     async def endpoint(self, request: Request) -> Response:
@@ -112,6 +114,9 @@ class Server:
             result = await self._dispatch(request, actor_from(request), message["method"], params)
         except RpcError as error:
             return _error(id_, error.code, error.message)
+        except Exception as error:  # noqa: BLE001 -- the detail goes to the log, never to the caller
+            print(f"[mcp] {message['method']}: {error!r}", flush=True)
+            return _error(id_, INTERNAL_ERROR, "internal error")
         return JSONResponse({"jsonrpc": "2.0", "id": id_, "result": result})
 
     async def method_not_allowed(self, request: Request) -> Response:
@@ -136,7 +141,7 @@ class Server:
         client decides whether it can live with that."""
         asked = params.get("protocolVersion")
         cfg = request.app.state.settings.get()
-        answer = {
+        result: dict[str, Any] = {
             "protocolVersion": asked if asked in SUPPORTED_VERSIONS else SUPPORTED_VERSIONS[0],
             # listChanged False: the tool list is fixed at startup. It differs
             # between keys (admin tools are hidden from a user-scoped key),
@@ -144,9 +149,11 @@ class Server:
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": cfg.project_name, "version": getattr(request.app.state, "version", "dev")},
         }
-        if self.instructions:
-            answer["instructions"] = self.instructions
-        return answer
+        if self.instructions is not None:
+            text = self.instructions(request)
+            if text:
+                result["instructions"] = text
+        return result
 
     async def _call(self, request: Request, actor: Actor, params: dict[str, Any]) -> dict[str, Any]:
         name, args = params.get("name"), params.get("arguments") or {}

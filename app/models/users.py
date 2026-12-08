@@ -192,8 +192,10 @@ def role_rank(role: str) -> int:
 
 
 def lower_role(first: str, second: str) -> str:
-    """The lower of two roles: the ceiling a key or a minted key gets."""
-    return first if role_rank(first) <= role_rank(second) else second
+    """The lower of two roles: the ceiling a key or a minted key gets. A role
+    that is not one of the three fails closed to viewer."""
+    result = first if role_rank(first) <= role_rank(second) else second
+    return result if result in ROLE_RANK else ROLE_VIEWER
 
 
 def valid_display_name(display_name: str) -> bool:

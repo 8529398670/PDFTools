@@ -7,6 +7,7 @@ import re
 
 from starlette.routing import Route
 
+from app.routes import brand
 from app.tests.route_support import RoutesTestCase
 
 STREAMS = {"/api/owner/logs/stream", "/api/runs/stream"}  # never end; app/core/sse.py sets no-store itself
@@ -19,7 +20,7 @@ class NoStoreTest(RoutesTestCase):
         path."""
         checked = 0
         for route in self.app.routes:
-            if not isinstance(route, Route) or route.path in STREAMS:
+            if not isinstance(route, Route) or route.path in STREAMS or route.path in brand.PATHS:
                 continue
             path = re.sub(r"\{[^}]+\}", "1", route.path)
             for method in sorted((route.methods or set()) - {"HEAD", "OPTIONS"}):
@@ -33,9 +34,10 @@ class NoStoreTest(RoutesTestCase):
         self.assertGreater(checked, 20)
 
     def test_static_files_keep_their_own_rule(self) -> None:
-        self.assertIn("max-age=", self.client.get("/favicon.ico").headers["cache-control"])
-        # index.html is revalidated, not refused: the browser may keep it, a
-        # shared cache may not.
-        cache = self.client.get("/").headers["cache-control"]
-        self.assertIn("private", cache)
-        self.assertIn("no-cache", cache)
+        self.assertIn("max-age=", self.client.get("/vendor/fonts/bootstrap-icons.woff2").headers["cache-control"])
+        # index.html and the icons (app/routes/brand.py) are revalidated, not
+        # refused: the browser may keep them, a shared cache may not.
+        for path in ("/", *brand.PATHS):
+            cache = self.client.get(path).headers["cache-control"]
+            self.assertIn("private", cache, path)
+            self.assertIn("no-cache", cache, path)

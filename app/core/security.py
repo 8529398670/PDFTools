@@ -405,16 +405,19 @@ class RequireAPIKey(Guard):
 
 # What a viewer may still send besides reads: signing out, ending its own
 # sessions, and cancelling its own login link -- each only takes a way in
-# away. /mcp is let through because a viewer key reads through it, and MCP
-# hides every tool that is not a read from a viewer (Tool.visible_to). The
-# public sign-in routes are let through because they do not act as the
+# away (so is the bulk route that ends several at once). /mcp is let
+# through because a viewer key reads through it, and MCP hides every tool that
+# is not a read from a viewer (Tool.visible_to). The public sign-in routes are let through because they do not act as the
 # signed-in account at all: opening a login link for another account in a
 # browser a viewer is signed in on has to work.
 VIEW_ONLY_ALLOWED = re.compile(
     r"^/(?:api/logout|api/account/login-link/cancel|api/account/sessions/revoke-others"
-    r"|api/account/sessions/[^/]+/revoke|mcp|api/login(?:/[^/]+)?|api/join/[^/]+"
+    r"|api/account/sessions/[^/]+/revoke|api/bulk/account/sessions/revoke|mcp|api/login(?:/[^/]+)?|api/join/[^/]+"
     # A key rotating its own secret takes the old one away (portal contract v3).
-    r"|api/keys/self/rotate)$"
+    r"|api/keys/self/rotate"
+    # A viewer key may make a viewer agent key (no stronger than itself), and
+    # revoke itself, which only takes power away.
+    r"|api/keys/self/mint|api/keys/self/revoke)$"
 )
 
 

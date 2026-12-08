@@ -74,6 +74,11 @@ PLAIN_HEADERS = {
     "cross-origin-opener-policy": "same-origin",
     "cross-origin-resource-policy": "same-origin",
     "x-dns-prefetch-control": "off",
+    "x-xss-protection": "0",
+    "cross-origin-embedder-policy": "require-corp",
+    "origin-agent-cluster": "?1",
+    "x-download-options": "noopen",
+    "x-permitted-cross-domain-policies": "none",
     # Every app built from this template is private, and robots.txt only
     # asks: this covers a crawler that reaches a page anyway.
     "x-robots-tag": "noindex, nofollow",

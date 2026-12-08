@@ -326,9 +326,30 @@ def _ip(request: Request) -> str:
 
 class RecordUIEvents(RequestType):
     tab: str
-    # Each is checked on its own below: one a browser got wrong is skipped,
-    # not the batch refused.
+    # A batch with an event that does not decode is refused whole
+    # (decodes_as_events), as Go's does; one with an unknown action is
+    # decoded, and skipped below.
     events: Annotated[list[dict[str, Any]], Meta(extra={"error": "events must be a list"})]
+
+
+# What each key of an event must be, when it is there: Go's uiEvent. A null
+# is as good as absent.
+EVENT_STRINGS = ("action", "screen", "target", "at")
+EVENT_MAPS = ("detail", "client")
+
+
+def decodes_as_events(events: list[dict[str, Any]]) -> bool:
+    """Whether every event has the shape Go's uiEvent gives it: text where a
+    string goes, a list of text for fields, an object for detail and client."""
+    for event in events:
+        if any(event.get(name) is not None and not isinstance(event[name], str) for name in EVENT_STRINGS):
+            return False
+        if any(event.get(name) is not None and not isinstance(event[name], dict) for name in EVENT_MAPS):
+            return False
+        names = event.get("fields")
+        if names is not None and (not isinstance(names, list) or any(item is not None and not isinstance(item, str) for item in names)):
+            return False
+    return True
 
 
 class RecordUIEventsReply(Reply):
@@ -344,6 +365,8 @@ def record_ui_events(request: Request, body: RecordUIEvents) -> RecordUIEventsRe
     """A batch from track.js. The server stamps each with its own time, the
     signed-in account, the address and the user agent, so a browser can
     describe what it did but not who did it or when it arrived."""
+    if not decodes_as_events(body.events):
+        raise Refused(400, "malformed request body")
     events = body.events[:EVENTS_PER_CALL]
     actor = actor_from(request)
     allowed = _budget.take(actor.user.id, len(events))
@@ -352,7 +375,7 @@ def record_ui_events(request: Request, body: RecordUIEvents) -> RecordUIEventsRe
     who, ip, ua = log_actor(actor), _ip(request), logs.truncate(request.headers.get("user-agent", ""), 300)
     accepted = 0
     for index, event in enumerate(events):
-        if index >= allowed or not isinstance(event, dict) or event.get("action") not in UI_ACTIONS:
+        if index >= allowed or event.get("action") not in UI_ACTIONS:
             continue
         action = event["action"]
         ui = {

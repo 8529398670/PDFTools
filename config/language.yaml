@@ -15,6 +15,9 @@
 app:
   title: "PDFTools"
   tagline: "Sign in with a login link."
+  # Shown to an account with the viewer role, above every screen.
+  view_only_badge: "View only"
+  view_only_body: "You can look at everything here, but not change anything."
 
 # The sidebar, one entry per signed-in screen. menu labels the header's
 # button that opens/collapses it.
@@ -30,9 +33,6 @@ nav:
   # Foot of the sidebar, for admins.
   version: "Version {version}"
   account: "Account"
-  # Under the account's name in the sidebar, for a viewer: it can look at
-  # everything and change nothing, and the controls that would are hidden.
-  view_only: "View only"
   appearance: "Appearance"
   shortcuts: "Shortcuts"
   tools: "Tools"
@@ -263,6 +263,7 @@ theme:
   preview_row: "Table row {n}"
   preview_button: "Button"
   preset_default: "Default"
+  preset_mono: "Mono"
   preset_ocean: "Ocean"
   preset_forest: "Forest"
   preset_sepia: "Sepia"
@@ -424,7 +425,7 @@ admin:
   new_name_placeholder: "Their name"
   new_role_label: "Role"
   role_user: "user"
-  role_viewer: "viewer (can only look)"
+  role_viewer: "viewer"
   role_admin: "admin"
   create_button: "Create login link"
   link_notice: "{summary}. Send it now: it is shown once and cannot be recovered, and any earlier link for this person has stopped working."
@@ -437,11 +438,8 @@ admin:
   status_active: "active"
   status_disabled: "disabled"
   status_expired: "expired"
-  # Under the status of an account that has an expiry. {when} is the date.
-  expires_line: "expires {when}"
-  # The role picker on each row, and what it asks before changing it.
-  role_select_label: "Role of {name}"
-  role_confirm: "Make {name} {role}? It applies at once. Becoming an admin signs them out everywhere."
+  # {date} is when the account stops working.
+  expires_note: "Account expires {date}"
   two_factor_badge: "2FA"
   service_badge: "Service"
   reissue_button: "New link"
@@ -459,6 +457,9 @@ admin:
   make_admin_confirm: "Make {name} an admin? They can then manage accounts. This signs them out everywhere and stops their login link, so send them a new link. They can no longer sign in through an invite link."
   make_user_confirm: "Take admin rights from {name}? It applies at once. Their admin API keys drop to user level, and invite links they made stop working until they are an admin again."
   role_changed_toast: "{name} is now: {role}"
+  # The Role column's picker, and the question before a change.
+  role_picker_label: "Role of {name}"
+  make_viewer_confirm: "Make {name} a viewer? They can then look at everything they could before, but change nothing. It applies at once."
   disable_button: "Disable"
   # {name} is replaced with the account's display name. Empty this string to
   # stop asking for confirmation before disabling.
@@ -487,7 +488,7 @@ api_keys:
   name_placeholder: "Bot-1"
   role_label: "Permission"
   role_user: "user"
-  role_viewer: "viewer (can only look)"
+  role_viewer: "viewer (reads only)"
   role_admin: "admin (can manage accounts)"
   # Under the description, with a link to the API reference: api.json in
   # app.repo, or this server's own copy.
@@ -534,6 +535,8 @@ api_keys:
   mint_on_button: "Key minting: on"
   status_mint: "mints keys"
   minted_by: "minted by key {key}"
+  status_agent: "agent key"
+  agent_minted_by: "made through MCP by key {key}"
   mint_confirm: "Let this key mint and revoke API keys for every other account? Whoever holds it can then act as anyone but you, through the keys it makes. Every key it mints is revoked when you revoke this one."
   mint_turned_on: "This key can now mint keys."
   mint_turned_off: "This key can no longer mint keys. The keys it already minted keep working until you revoke this one."
@@ -1074,8 +1077,8 @@ invite_links:
   uses_label: "Places"
   days_label: "Works for (days)"
   role_label: "Joins as"
-  role_user: "user"
-  role_viewer: "viewer (can only look)"
+  # On a link's row when its people join as viewers.
+  viewer_note: "joins as viewer"
   create_button: "Create invite link"
   link_notice: "Share this link with the group. It is shown once and cannot be recovered. Anyone holding it can join, so switch it off below if it goes somewhere it should not."
   copy_button: "Copy"
@@ -1240,7 +1243,7 @@ settings:
   apply_restart: "Restart"
   apply_restart_help: "Saved now; takes effect when the server restarts."
   apply_scripts: "Scripts"
-  apply_scripts_help: "Read by docker/run.sh the next time it runs."
+  apply_scripts_help: "Read by docker/run.sh or scripts/build.sh the next time they run."
   # {running} is the value the server started with.
   pending_restart: "Saved. The server keeps running with {running} until it restarts."
   default: "Default: {value}"

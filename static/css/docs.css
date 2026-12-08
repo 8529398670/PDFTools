@@ -5,3 +5,6 @@
 .docs-body table { font-size: .875rem; }
 .docs-body td code, .docs-body th code { white-space: nowrap; }
 .docs-body pre { background: var(--bs-tertiary-bg); padding: .75rem; border-radius: var(--bs-border-radius); }
+/* The app's icon beside the page title, as in style.css. */
+.app-brand { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; }
+.app-brand-mark { width: 1.75rem; height: 1.75rem; flex: none; border-radius: .5rem; }

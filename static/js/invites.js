@@ -148,9 +148,11 @@ const Invites = {
         class: "small text-body-secondary",
         text: I18n.get( "invite_links.made_by" ).replace( "{name}" , () => link.created_by_name || ( "#" + link.created_by ) ),
       } );
+      // Most links are for users; say so only when its people join as viewers.
+      const joinsAs = link.role === "viewer" ? Dom.el( "div" , { class: "small text-body-secondary" , text: I18n.get( "invite_links.viewer_note" ) } ) : null;
 
       body.appendChild( Dom.el( "tr" , { children: [
-        Dom.el( "td" , { children: [ label , maker ] } ),
+        Dom.el( "td" , { children: [ label , maker , joinsAs ].filter( Boolean ) } ),
         Dom.el( "td" , { text: joined } ),
         Dom.el( "td" , { children: [ Invites.status( link ) ] } ),
         Dom.el( "td" , { children: [ Dom.when( link.expires_at ) ] } ),

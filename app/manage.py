@@ -33,7 +33,7 @@ USAGE = """manage -- account administration for PDFTools
 
 Usage:
   bootstrap-admin --name "Ada"          create the first admin + login link
-  create-login    --name "Grace" [--role user] [--uses 5|unlimited] [--expires 7d|never]
+  create-login    --name "Grace" [--role admin|user|viewer] [--uses 5|unlimited] [--expires 7d|never]
   reissue-login   --user-id 3 [--uses 5|unlimited] [--expires 7d|never]
                                         fresh link for an existing user; once and
                                         30 minutes unless --uses/--expires say otherwise
@@ -44,7 +44,7 @@ Usage:
   delete-user     --user-id 3 --yes     remove the account and everything it held
   transfer-owner  --user-id 3           make another enabled admin the owner
   list-keys       [--user-id 3]         API keys, whose they are, when last used
-  create-key      --user-id 3 --name "CI" [--role user] [--days 90]
+  create-key      --user-id 3 --name "CI" [--role admin|user|viewer] [--days 90]
   revoke-key      --key-id abc123       kill one API key now, keep its record
   delete-key      --key-id abc123       kill one API key now and remove its record
   create-invite   --user-id 1 --label "Book club" [--uses 10] [--days 30]
@@ -117,7 +117,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = commands.add_parser("create-login", help="create a user and print a login link")
     p.add_argument("--name", required=True, help="display name")
-    p.add_argument("--role", choices=[users.ROLE_VIEWER, users.ROLE_USER, users.ROLE_ADMIN], default=users.ROLE_USER)
+    p.add_argument("--role", choices=[users.ROLE_ADMIN, users.ROLE_USER, users.ROLE_VIEWER], default=users.ROLE_USER,
+                   help="admin, user or viewer (a viewer reads and changes nothing); default user")
     add_link_arguments(p)
 
     p = commands.add_parser("reissue-login", help="fresh login link for an existing user")
@@ -149,8 +150,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = commands.add_parser("create-key", help="mint an API key for an account")
     p.add_argument("--user-id", type=int, required=True, help="id of the account the key belongs to")
     p.add_argument("--name", required=True, help='what this key is for, e.g. "deploy bot"')
-    p.add_argument("--role", choices=[users.ROLE_VIEWER, users.ROLE_USER, users.ROLE_ADMIN], default=users.ROLE_USER,
-                   help="never more than the account has")
+    p.add_argument("--role", choices=[users.ROLE_ADMIN, users.ROLE_USER, users.ROLE_VIEWER], default=users.ROLE_USER,
+                   help="admin, user or viewer; never more than the account has; default user")
     p.add_argument("--days", type=int, default=None,
                    help="lifetime in days; 0 never expires; omit for the server default")
 

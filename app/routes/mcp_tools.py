@@ -26,6 +26,8 @@ from typing import Any, Callable
 
 import msgspec
 
+from starlette.requests import Request
+
 from app.apidocs import ADMIN
 from app.core.config import Config
 from app.core.config import FILE_CHUNK_BYTES
@@ -85,6 +87,25 @@ def files_download_url(call: Call, body: Any, serve: Callable[[Any, Any], Any]) 
         "url": file_url(call, f"/api/files/{body.file_id}/download"),
         "view_url": file_url(call, f"/api/files/{body.file_id}/view"),
     }
+
+
+def instructions(request: Request) -> str:
+    """What initialize tells the model before any tool (spec MCP-18): the tools
+    are the HTTP API, and when one call at a time is not enough, mint_api_key
+    gives the agent a short-lived key to call that API itself, from a script or
+    a VM. The addresses are the ones this client reached, so they work wherever
+    the app is served. The app's own guidance on files (INSTRUCTIONS) comes
+    first."""
+    base = str(request.base_url).rstrip("/")
+    text = INSTRUCTIONS + "\n\n" + (
+        "These tools are this app's HTTP API, one route each, run with your key's role. "
+        "For bulk work (many calls), large data, or a route with no tool, call mint_api_key: it returns a short-lived "
+        "API key (one hour unless you ask for up to 24) and this server's base_url. Use it from a shell, script or VM "
+        "with the header Authorization: Bearer <credential> against " + base + "/api/..."
+    )
+    text += f". The API reference, as Markdown, is at {base}/api/api.md (send the same header)"
+    text += f". When the job is done, POST {{}} to {base}/api/keys/self/revoke with that key to revoke it."
+    return text
 
 
 def build_registry() -> Registry:
