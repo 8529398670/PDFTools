@@ -12,7 +12,7 @@ from pathlib import Path
 import pikepdf
 
 from app.actions import pdf as pdf_tools
-from app.core import db, run_worker
+from app.core import instances, run_worker
 from app.models import chains, files, runs, users
 from app.tests.support import new_holder
 
@@ -43,9 +43,13 @@ class ChainTest(unittest.TestCase):
         self.holder._boot = self.holder.get()
         self.cfg = self.holder.get()
         self.cfg.app_dir.mkdir(parents=True, exist_ok=True)
-        self.store = db.open_store(self.cfg.database_path, self.cfg.secret_key, self.cfg.encrypt_at_rest)
+        # The instance's own database, as the server and a worker open it.
+        self.manager = instances.Manager.open(self.cfg)
+        self.addCleanup(self.manager.close)
+        self.store, release = self.manager.acquire(self.manager.create("Test").iid)
+        self.addCleanup(release)
         self.user = users.create_user(self.store, "User", users.ROLE_USER)
-        self.worker = run_worker.RunWorker(self.store, self.holder, after_run=lambda run: chains.after_run(self.store, run))
+        self.worker = run_worker.RunWorker(self.manager, self.holder, after_run=chains.after_run)
 
     def upload(self, bookmarks: bool = True) -> files.File:
         data = book(self.dir / "book.pdf", bookmarks)
@@ -69,7 +73,7 @@ class ChainTest(unittest.TestCase):
         made = self.final_files(done)
         self.assertEqual([file.name for file in made], ["01 - One - compressed.pdf", "02 - Two - compressed.pdf", "03 - Three - compressed.pdf"])
         for file in made:
-            with pikepdf.open(files.readable_path(self.cfg, file)) as pdf:
+            with pikepdf.open(files.readable_path(self.store, file)) as pdf:
                 self.assertEqual([int(page.obj.get("/Rotate", 0)) for page in pdf.pages], [90, 90, 90])
         # What the steps before the last made is in the bin.
         between = [file_id for run in chain_runs if run.step_index < 2 for file_id in run.outputs]

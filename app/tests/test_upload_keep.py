@@ -69,7 +69,7 @@ class KeepTest(RoutesTestCase or unittest.TestCase):  # type: ignore[misc]
     def test_run_choice_goes_after_done(self) -> None:
         source = self.uploaded(files.KEEP_RUN)
         self.finished_run(source, runs.DONE)
-        self.runner._drop_used_upload(source.id)
+        self.runner._drop_used_upload(self.store, source.id)
         self.assertTrue(files.get_file(self.store, source.id).deleted)
 
     def test_cancelled_or_failed_keeps_it(self) -> None:
@@ -84,14 +84,14 @@ class KeepTest(RoutesTestCase or unittest.TestCase):  # type: ignore[misc]
         source = self.uploaded(files.KEEP_RUN)
         self.finished_run(source, runs.DONE)
         runs.create_run(self.store, self.user.id, "split_bookmarks", source, {})  # queued
-        self.runner._drop_used_upload(source.id)
+        self.runner._drop_used_upload(self.store, source.id)
         self.assertFalse(files.get_file(self.store, source.id).deleted)
 
     def test_day_and_policy_choices_are_not_dropped(self) -> None:
         for keep in (files.KEEP_DAY, ""):
             source = self.uploaded(keep)
             self.finished_run(source, runs.DONE)
-            self.runner._drop_used_upload(source.id)
+            self.runner._drop_used_upload(self.store, source.id)
             self.assertFalse(files.get_file(self.store, source.id).deleted, keep)
 
     def test_reapply_leaves_a_choice_alone(self) -> None:

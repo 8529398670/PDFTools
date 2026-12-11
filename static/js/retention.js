@@ -10,7 +10,7 @@ const Retention = {
     Dom.show( Dom.get( "my-retention-panel" ) , true );
     Dom.onSubmit( Dom.get( "my-retention-form" ) , this.onSaveMine.bind( this ) );
     const loading = [ this.loadMine() ];
-    if ( me.role === "admin" ) {
+    if ( App.isAdmin( me ) ) {
       Dom.show( Dom.get( "retention-panel" ) , true );
       Dom.onSubmit( Dom.get( "retention-policy-form" ) , this.onSavePolicy.bind( this ) );
       loading.push( this.loadPolicy() );

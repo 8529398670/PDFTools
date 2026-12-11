@@ -24,7 +24,7 @@ from app.models import runs as run_models
 from app.models import to_iso
 from app.routes.admin import OkReply
 from app.routes.files import File, _row, content_disposition
-from app.routes.helpers import DateTime, Refused, get_config, get_store, run
+from app.routes.helpers import DateTime, Refused, get_store, run
 from app.routes.logs import audit
 from app.routes.mcp_tools import file_url, files_on
 from app.routes.runs import RunRow, _run_row, zip_stream
@@ -288,7 +288,7 @@ async def download_chain(request: Request, body: ChainIDPath) -> Response:
     headers = {"Content-Disposition": content_disposition(_zip_title(chain) + ".zip"), "Cache-Control": "private, no-store"}
     if request.method == "HEAD":
         return Response(media_type="application/zip", headers=headers)
-    return StreamingResponse(zip_stream(get_config(request), made), media_type="application/zip", headers=headers)
+    return StreamingResponse(zip_stream(get_store(request), made), media_type="application/zip", headers=headers)
 
 
 class ChainIDs(RequestType):
@@ -337,5 +337,5 @@ async def download_chains(request: Request, body: ChainIDs) -> Response:
     headers = {"Content-Disposition": content_disposition(name), "Cache-Control": "private, no-store"}
     if request.method == "HEAD":
         return Response(media_type="application/zip", headers=headers)
-    return StreamingResponse(zip_stream(get_config(request), made, folders if several else None),
+    return StreamingResponse(zip_stream(get_store(request), made, folders if several else None),
                              media_type="application/zip", headers=headers)

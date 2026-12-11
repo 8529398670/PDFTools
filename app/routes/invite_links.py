@@ -19,6 +19,7 @@ from app.models import RestoreError, invite_links, users
 from app.models.invite_links import INVITE_LINK_MAX_DAYS, INVITE_LINK_MAX_USES, InviteLink
 from app.models.users import User
 from app.routes.admin import DateTime, OkReply
+from app.routes.instance_limits import invite_links_off, override_refusal
 from app.routes.helpers import Dir, Page, Paged, Refused, get_store, match_rows, restore_refusal, sorted_page
 from app.routes.logs import audit
 from app.routes.mcp_tools_accounts import invite_links_on, with_join_url
@@ -118,7 +119,10 @@ class NewInviteLink(InviteLinkRow, kw_only=True):
 )
 def create_invite_link(request: Request, body: CreateInviteLink) -> NewInviteLink:
     """One link for a group (see invite_links.py's module docs), over HTTP or
-    the MCP admin_create_invite_link tool."""
+    the MCP admin_create_invite_link tool. Where the owner switched invite
+    links off for this instance, there is none to make: 404."""
+    if invite_links_off(request):
+        raise override_refusal()
     if not invite_links.valid_invite_link(body.label, body.max_uses, body.days):
         raise Refused(400, INVITE_LINK_LIMITS)
     actor = actor_from(request)

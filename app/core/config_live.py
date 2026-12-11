@@ -172,6 +172,8 @@ def live_config(boot: Config, boot_file: config.File, file: config.File) -> Conf
             abandoned_upload_hours=file.files.abandoned_upload_hours,
             encrypt=file.files.encrypt,
         ),
+        # max_open is [restart]: the pool is sized once.
+        instances=replace(config.instances_config(file.instances), max_open=boot.instances.max_open),
         file=file,
     )
 

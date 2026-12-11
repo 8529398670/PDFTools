@@ -69,8 +69,10 @@ UPLOADS_DIR_NAME = "uploads"
 # Pieces may be sent several at once. See app/models/files.py.
 FILE_CHUNK_BYTES = 8 * 1024 * 1024
 # Scratch space for the actions (app/actions): a decrypted copy of an encrypted
-# PDF while it is split, and each output before it moves into files/. Beside
-# storage, so a rename into files/ stays on one filesystem, and not in backups.
+# PDF while it is split, and each output before it moves into files/. One per
+# instance, instances/<iid>/work, beside its storage, so a rename into files/
+# stays on one filesystem, and not in backups (files.work_dir, from the
+# instance's database). The app directory's own work/ is from before instances.
 WORK_DIR_NAME = "work"
 LOGS_DIR_NAME = "logs"
 BACKUPS_DIR_NAME = "backups"
@@ -189,6 +191,19 @@ class LogsSection:
 
 
 @dataclass
+class InstancesSection:
+    """config.yaml's instances section: the defaults every instance in this
+    server gets, and how the owner's side is guarded (spec 14-instances.md)."""
+
+    owner_two_factor_required: bool
+    purge_after_days: int
+    max_open: int
+    default_max_accounts: int
+    default_storage_bytes: int
+    default_requests_per_minute: int
+
+
+@dataclass
 class DockerSection:
     image: str
     container: str
@@ -223,6 +238,7 @@ class File:
     server: ServerSection
     auth: AuthSection
     logs: LogsSection
+    instances: InstancesSection
     files: FilesSection
     docker: DockerSection
 
@@ -236,6 +252,7 @@ SECTIONS: dict[str, type] = {
     "server": ServerSection,
     "auth": AuthSection,
     "logs": LogsSection,
+    "instances": InstancesSection,
     "files": FilesSection,
     "docker": DockerSection,
 }
@@ -283,6 +300,19 @@ class FilesConfig:
     dir: Path = Path("storage") / "files"
     uploads_dir: Path = Path("uploads")
     work_dir: Path = Path("work")
+
+
+@dataclass(frozen=True)
+class InstancesConfig:
+    """config.yaml's instances section, resolved. Zero in a default_* limit
+    means no limit. See app/core/instances.py."""
+
+    owner_two_factor_required: bool = True
+    purge_after_seconds: int = 30 * 24 * 60 * 60
+    max_open: int = 64
+    default_max_accounts: int = 0
+    default_storage_bytes: int = 0
+    default_requests_per_minute: int = 0
 
 
 @dataclass(frozen=True)
@@ -424,6 +454,8 @@ class Config:
 
     # The scheduled backup's settings; see app/core/backup.py.
     backups: BackupsConfig = field(default_factory=BackupsConfig)
+    # config.yaml's instances section, resolved; see app/core/instances.py.
+    instances: InstancesConfig = field(default_factory=InstancesConfig)
     files: FilesConfig = field(default_factory=FilesConfig)
 
     # secret.key, beside config_file: the one file besides the app directory
@@ -858,6 +890,12 @@ def validate(file: File) -> list[str]:
     check(file.files.abandoned_upload_hours > 0, "files.abandoned_upload_hours must be positive")
     check(1 <= file.files.workers <= 32, "files.workers must be 1-32")
 
+    instances = file.instances
+    check(instances.purge_after_days >= 1, f"instances.purge_after_days must be at least 1, got {instances.purge_after_days}")
+    check(instances.max_open >= 1, f"instances.max_open must be at least 1, got {instances.max_open}")
+    check(instances.default_max_accounts >= 0, "instances.default_max_accounts must be 0 (no limit) or more")
+    check(instances.default_storage_bytes >= 0, "instances.default_storage_bytes must be 0 (no limit) or more")
+    check(instances.default_requests_per_minute >= 0, "instances.default_requests_per_minute must be 0 (no limit) or more")
 
     docker = file.docker
     check(bool(_IMAGE.match(docker.image)), f"docker.image {docker.image!r} is not a valid lowercase image name")
@@ -1135,8 +1173,22 @@ def build_config(file: File, path: Path, paths: "Paths", secret_key: str) -> Con
         backups=BackupsConfig(
             dir=paths.app_dir / BACKUPS_DIR_NAME,
         ),
+        instances=instances_config(file.instances),
         secret_file=config_secret.secret_path_for(path),
         file=file,
+    )
+
+
+def instances_config(section: InstancesSection) -> InstancesConfig:
+    """The instances section resolved. max_open is [restart]: the pool is
+    sized once, so the live configuration keeps the one it started with."""
+    return InstancesConfig(
+        owner_two_factor_required=section.owner_two_factor_required,
+        purge_after_seconds=section.purge_after_days * 24 * 60 * 60,
+        max_open=section.max_open,
+        default_max_accounts=section.default_max_accounts,
+        default_storage_bytes=section.default_storage_bytes,
+        default_requests_per_minute=section.default_requests_per_minute,
     )
 
 

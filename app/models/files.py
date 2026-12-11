@@ -12,14 +12,16 @@ on the record, so switching the setting never strands a file:
 
 - plain (the default): the bytes exactly as sent. An action opens the file in
   place and a download is a plain file response, with ranges.
-- encrypted: each file has its own random key, sealed with the secret key
-  (sealed.SEALED_FIELDS, so a rotation rewrites one field, never the bytes).
+- encrypted: each file has its own random key, sealed under its instance's
+  root key (store.root; sealed.SEALED_FIELDS, so a rotation or the move into
+  an instance rewrites one field, never the bytes).
   Each piece is sealed on its own, bound to the file's id, its index and the
   number of pieces, so it opens only where it belongs.
 
 The bytes themselves are shared. Each distinct content is stored once, as a
-blob (BUCKET_BLOBS, bytes under files.dir/blobs/<fingerprint>), and every file
-record with that content, whoever's it is, points at it with `blob`. A linked
+blob (BUCKET_BLOBS, bytes under the instance's storage, files/blobs/<fingerprint>),
+and every file record in that instance with that content, whoever's it is,
+points at it with `blob`. Content is never shared between instances. A linked
 record carries the blob's own way of storing (encrypted, and its key, sealed
 the same way), and its pieces are bound to the blob's fingerprint instead of
 its own id, so any record with the blob opens it. Names, folders, expiry and
@@ -63,7 +65,7 @@ from typing import Any, Iterator
 
 from app.core import config_secret, encryption
 from app.core.config import FILE_CHUNK_BYTES as CHUNK_BYTES
-from app.core.config import Config
+from app.core.config import WORK_DIR_NAME, Config
 from app.core.db import BUCKET_BLOBS, BUCKET_FILES, Record, Store, Transaction
 from app.models import RestoreGoneError, deleted_long_ago, from_iso, mark_deleted, to_iso, unmark_deleted, utc_now
 from app.models import users
@@ -297,31 +299,38 @@ def chunk_count(size: int) -> int:
     return (size + CHUNK_BYTES - 1) // CHUNK_BYTES
 
 
-def upload_path(cfg: Config, file_id: str) -> Path:
-    return cfg.files.uploads_dir / file_id
+def upload_path(store: Store, file_id: str) -> Path:
+    """Where an upload still arriving is, beside its scope's database."""
+    return store.uploads_dir / file_id
 
 
-def finished_path(cfg: Config, file_id: str) -> Path:
-    return cfg.files.dir / file_id
+def finished_path(store: Store, file_id: str) -> Path:
+    """Where a finished file is, in its scope's storage."""
+    return store.files_dir / file_id
 
 
-def blobs_dir(cfg: Config) -> Path:
-    return cfg.files.dir / "blobs"
+def blobs_dir(store: Store) -> Path:
+    """The shared bytes, in the scope's own storage: content is only ever
+    shared inside one instance."""
+    return store.files_dir / "blobs"
 
 
-def blob_path(cfg: Config, fingerprint: str) -> Path:
-    return blobs_dir(cfg) / fingerprint
+def blob_path(store: Store, fingerprint: str) -> Path:
+    return blobs_dir(store) / fingerprint
 
 
-def stored_path(cfg: Config, file: File) -> Path:
+def stored_path(store: Store, file: File) -> Path:
     """Where a finished file's bytes are: its blob's, or its own."""
-    return blob_path(cfg, file.blob) if file.blob else finished_path(cfg, file.id)
+    return blob_path(store, file.blob) if file.blob else finished_path(store, file.id)
 
 
-def work_dir(cfg: Config) -> Path:
-    """Scratch space for actions, created 0700."""
-    cfg.files.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return cfg.files.work_dir
+def work_dir(store: Store) -> Path:
+    """Scratch space for actions on the scope's files, created 0700: beside its
+    database, so a rename into its storage stays on one filesystem, and out of
+    backups."""
+    path = store.dir / WORK_DIR_NAME
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return path
 
 
 def clean_name(name: str) -> str:
@@ -340,12 +349,14 @@ def clean_folder(folder: str) -> str:
     return kept[:FOLDER_MAX]
 
 
-def _file_key(cfg: Config, file: File) -> bytes | str:
-    return encryption.xchacha_decrypt_string(encryption.subkey(cfg.secret_key, encryption.PURPOSE_FILES), file.key)
+def _file_key(store: Store, file: File) -> bytes | str:
+    """A file's own key, sealed under its scope's root key, so a record copied
+    to another instance does not open there."""
+    return encryption.xchacha_decrypt_string(encryption.subkey(store.root, encryption.PURPOSE_FILES), file.key)
 
 
-def _new_key(cfg: Config) -> str:
-    return encryption.xchacha_encrypt_string(encryption.subkey(cfg.secret_key, encryption.PURPOSE_FILES), config_secret.generate_secret())
+def _new_key(store: Store) -> str:
+    return encryption.xchacha_encrypt_string(encryption.subkey(store.root, encryption.PURPOSE_FILES), config_secret.generate_secret())
 
 
 def _used_bytes(transaction: Transaction, user_id: int) -> int:
@@ -389,7 +400,7 @@ def create_file(
         chunks=chunk_count(size),
         received=0,
         state=UPLOADING,
-        key=_new_key(cfg) if encrypted else "",
+        key=_new_key(store) if encrypted else "",
         created_at=now,
         updated_at=now,
         encrypted=encrypted,
@@ -401,8 +412,8 @@ def create_file(
         if _used_bytes(transaction, user_id) + size > cfg.files.quota_bytes_per_user:
             raise FileQuotaError()
         transaction.put(BUCKET_FILES, file.id, file.to_record())
-    cfg.files.uploads_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    descriptor = os.open(upload_path(cfg, file.id), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    store.uploads_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    descriptor = os.open(upload_path(store, file.id), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         # Sparse: no bytes are written until the pieces come.
         os.ftruncate(descriptor, file.stored_size)
@@ -440,9 +451,9 @@ def write_chunk(store: Store, cfg: Config, file: File, index: int, plain: bytes)
     piece."""
     if len(plain) != file.chunk_length(index):
         raise ChunkSizeError()
-    data = encryption.xchacha_encrypt_bound(_file_key(cfg, file), plain, file.bound(index)) if file.encrypted else plain
+    data = encryption.xchacha_encrypt_bound(_file_key(store, file), plain, file.bound(index)) if file.encrypted else plain
     try:
-        descriptor = os.open(upload_path(cfg, file.id), os.O_WRONLY)
+        descriptor = os.open(upload_path(store, file.id), os.O_WRONLY)
     except FileNotFoundError:
         raise FileMissingError() from None
     try:
@@ -476,9 +487,12 @@ def write_chunk(store: Store, cfg: Config, file: File, index: int, plain: bytes)
 def finish_file(store: Store, cfg: Config, file: File) -> File:
     """Move a complete upload into place and mark it ready. Asked again after a
     crash between the two, it finds the file already moved and goes on."""
-    cfg.files.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    source = upload_path(cfg, file.id)
-    target = finished_path(cfg, file.id)
+    # Both, here rather than at startup: a restore replaces storage/ with
+    # whatever the backup held.
+    for directory in (store.files_dir, store.uploads_dir):
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    source = upload_path(store, file.id)
+    target = finished_path(store, file.id)
     try:
         if source.stat().st_size != file.stored_size:
             raise FileMissingError()
@@ -520,7 +534,7 @@ def add_output(
         chunks=chunk_count(size),
         received=chunk_count(size),
         state=UPLOADING,
-        key=_new_key(cfg) if encrypted else "",
+        key=_new_key(store) if encrypted else "",
         created_at=now,
         updated_at=now,
         encrypted=encrypted,
@@ -537,14 +551,14 @@ def add_output(
         transaction.put(BUCKET_FILES, file.id, file.to_record())
     try:
         fingerprint = fingerprint_path(source)
-        blobs_dir(cfg).mkdir(mode=0o700, parents=True, exist_ok=True)
+        blobs_dir(store).mkdir(mode=0o700, parents=True, exist_ok=True)
         with _blob_lock:
-            blob = _usable_blob(store, cfg, fingerprint, size)
+            blob = _usable_blob(store, fingerprint, size)
             if blob is None:
-                blob = _new_blob(cfg, fingerprint, size, encrypted)
-                target = blob_path(cfg, fingerprint)
+                blob = _new_blob(store, fingerprint, size, encrypted)
+                target = blob_path(store, fingerprint)
                 if encrypted:
-                    _seal_pieces(cfg, blob, _read_pieces(source), target)
+                    _seal_pieces(store, blob, _read_pieces(source), target)
                     source.unlink(missing_ok=True)
                 else:
                     os.chmod(source, 0o600)
@@ -568,9 +582,9 @@ def add_output(
     return file
 
 
-def seal_into(cfg: Config, file: File, source: Path, target: Path) -> None:
+def seal_into(store: Store, file: File, source: Path, target: Path) -> None:
     """Write source's bytes to target as file's sealed pieces."""
-    key = _file_key(cfg, file)
+    key = _file_key(store, file)
     with source.open("rb") as reader, target.open("wb") as writer:
         os.chmod(target, 0o600)
         for index in range(file.chunks):
@@ -580,19 +594,19 @@ def seal_into(cfg: Config, file: File, source: Path, target: Path) -> None:
         os.fsync(writer.fileno())
 
 
-def plain_copy(cfg: Config, file: File, target: Path) -> None:
+def plain_copy(store: Store, file: File, target: Path) -> None:
     """The file's bytes, opened, written to target (0600): how an action gets
     a readable copy of an encrypted file."""
-    reader = FileReader(cfg, file)
+    reader = FileReader(store, file)
     descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(descriptor, "wb") as writer:
         for piece in reader:
             writer.write(piece)
 
 
-def readable_path(cfg: Config, file: File) -> Path:
+def readable_path(store: Store, file: File) -> Path:
     """Where the file's bytes can be read as they are, for a plain file."""
-    return stored_path(cfg, file)
+    return stored_path(store, file)
 
 
 def set_pdf_info(store: Store, file_id: str, state: str, info: dict[str, Any], error: str = "") -> None:
@@ -671,11 +685,11 @@ class FileReader:
     whatever the size. A sealed piece that does not open raises, and nothing
     from it is handed out."""
 
-    def __init__(self, cfg: Config, file: File) -> None:
+    def __init__(self, store: Store, file: File) -> None:
         self.file = file
-        self.key = _file_key(cfg, file) if file.encrypted else b""
+        self.key = _file_key(store, file) if file.encrypted else b""
         try:
-            self.source = stored_path(cfg, file).open("rb")
+            self.source = stored_path(store, file).open("rb")
         except FileNotFoundError:
             raise FileMissingError() from None
         if os.fstat(self.source.fileno()).st_size != file.stored_size:
@@ -719,25 +733,26 @@ def sweep_files(store: Store, cfg: Config) -> tuple[int, int]:
 
     removed = store.delete_where(BUCKET_FILES, gone)
     for file_id in doomed:
-        upload_path(cfg, file_id).unlink(missing_ok=True)
-        finished_path(cfg, file_id).unlink(missing_ok=True)
+        upload_path(store, file_id).unlink(missing_ok=True)
+        finished_path(store, file_id).unlink(missing_ok=True)
     # After the records, so a blob whose last record just went goes too.
-    return removed, _remove_strays(store, cfg) + _sweep_blobs(store, cfg)
+    return removed, _remove_strays(store) + _sweep_blobs(store)
 
 
-def _remove_strays(store: Store, cfg: Config) -> int:
+def _remove_strays(store: Store) -> int:
     """Reads the record ids after the directories, so a file arriving in
     between has its record seen. Its age would keep it safe anyway. Anything in
     the work directory that old is a leftover from an action cut off."""
     old = time.time() - STRAY_AGE_SECONDS
     count = 0
-    if cfg.files.work_dir.is_dir():
-        for path in cfg.files.work_dir.iterdir():
+    work = store.dir / WORK_DIR_NAME
+    if work.is_dir():
+        for path in work.iterdir():
             if path.stat().st_mtime < old:
                 shutil.rmtree(path, ignore_errors=True) if path.is_dir() else path.unlink(missing_ok=True)
                 count += 1
     candidates: list[Path] = []
-    for directory in (cfg.files.uploads_dir, cfg.files.dir):
+    for directory in (store.uploads_dir, store.files_dir):
         if directory.is_dir():
             candidates += [path for path in directory.iterdir() if path.is_file() and not path.is_symlink() and path.stat().st_mtime < old]
     if not candidates:
@@ -850,13 +865,13 @@ def valid_fingerprint(value: str) -> bool:
     return len(value) == FINGERPRINT_LENGTH and all(character in "0123456789abcdef" for character in value)
 
 
-def _new_blob(cfg: Config, fingerprint: str, size: int, encrypted: bool) -> Record:
+def _new_blob(store: Store, fingerprint: str, size: int, encrypted: bool) -> Record:
     return {
         "id": fingerprint,
         "size": size,
         "chunks": chunk_count(size),
         "encrypted": encrypted,
-        "key": _new_key(cfg) if encrypted else "",
+        "key": _new_key(store) if encrypted else "",
         "created_at": to_iso(utc_now()),
     }
 
@@ -865,14 +880,14 @@ def _blob_stored_size(blob: Record) -> int:
     return blob["size"] + blob["chunks"] * CHUNK_OVERHEAD if blob["encrypted"] else blob["size"]
 
 
-def _usable_blob(store: Store, cfg: Config, fingerprint: str, size: int) -> Record | None:
+def _usable_blob(store: Store, fingerprint: str, size: int) -> Record | None:
     """The blob with this content, when its bytes are there as they should be.
     One whose bytes went missing is dropped, so the next file makes it again."""
     blob = store.get(BUCKET_BLOBS, fingerprint)
     if blob is None:
         return None
     try:
-        intact = blob["size"] == size and blob_path(cfg, fingerprint).stat().st_size == _blob_stored_size(blob)
+        intact = blob["size"] == size and blob_path(store, fingerprint).stat().st_size == _blob_stored_size(blob)
     except FileNotFoundError:
         intact = False
     if not intact and blob["size"] == size:
@@ -899,10 +914,10 @@ def _pieces_of(pieces: Iterator[bytes], size: int) -> Iterator[bytes]:
         yield bytes(held)
 
 
-def _seal_pieces(cfg: Config, blob: Record, pieces: Iterator[bytes], target: Path) -> None:
+def _seal_pieces(store: Store, blob: Record, pieces: Iterator[bytes], target: Path) -> None:
     """Write plain bytes to target as the blob's sealed pieces, through a
     temporary name, so target is whole or absent."""
-    key = encryption.xchacha_decrypt_string(encryption.subkey(cfg.secret_key, encryption.PURPOSE_FILES), blob["key"])
+    key = encryption.xchacha_decrypt_string(encryption.subkey(store.root, encryption.PURPOSE_FILES), blob["key"])
     partial = target.with_name(target.name + ".partial")
     descriptor = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
@@ -917,25 +932,25 @@ def _seal_pieces(cfg: Config, blob: Record, pieces: Iterator[bytes], target: Pat
         raise
 
 
-def adopt_blob(store: Store, cfg: Config, file_id: str) -> bool:
+def adopt_blob(store: Store, file_id: str) -> bool:
     """Move a finished file with its own bytes onto the shared ones: join the
     blob with the same content, removing its own copy, or become that blob.
     False when there was nothing to do (already shared, gone, unfinished)."""
     file = get_file(store, file_id)
     if file is None or file.blob or file.state != READY:
         return False
-    own = finished_path(cfg, file.id)
-    reader = FileReader(cfg, file)
+    own = finished_path(store, file.id)
+    reader = FileReader(store, file)
     fingerprint = fingerprint_of(iter(reader))
-    blobs_dir(cfg).mkdir(mode=0o700, parents=True, exist_ok=True)
+    blobs_dir(store).mkdir(mode=0o700, parents=True, exist_ok=True)
     with _blob_lock:
-        blob = _usable_blob(store, cfg, fingerprint, file.size)
+        blob = _usable_blob(store, fingerprint, file.size)
         if blob is None:
-            blob = _new_blob(cfg, fingerprint, file.size, file.encrypted)
-            target = blob_path(cfg, fingerprint)
+            blob = _new_blob(store, fingerprint, file.size, file.encrypted)
+            target = blob_path(store, fingerprint)
             if file.encrypted:
                 # Sealed again, to the blob's own key and fingerprint.
-                _seal_pieces(cfg, blob, iter(FileReader(cfg, file)), target)
+                _seal_pieces(store, blob, iter(FileReader(store, file)), target)
             else:
                 target.unlink(missing_ok=True)
                 os.link(own, target)
@@ -988,6 +1003,9 @@ def disk_used(store: Store) -> int:
 
 @dataclass
 class _Claim:
+    # The scope the claim was made in: account ids repeat across instances,
+    # so a claim is answered only in the instance that asked it.
+    scope: str
     user_id: int
     fingerprint: str
     ranges: list[tuple[int, int]]
@@ -1004,14 +1022,14 @@ _claims: dict[str, _Claim] = {}
 _claims_lock = threading.Lock()
 
 
-def _read_plain_range(cfg: Config, blob: Record, offset: int, length: int) -> bytes:
+def _read_plain_range(store: Store, blob: Record, offset: int, length: int) -> bytes:
     """length plain bytes of the blob from offset."""
-    path = blob_path(cfg, blob["id"])
+    path = blob_path(store, blob["id"])
     with path.open("rb") as reader:
         if not blob["encrypted"]:
             reader.seek(offset)
             return reader.read(length)
-        key = encryption.xchacha_decrypt_string(encryption.subkey(cfg.secret_key, encryption.PURPOSE_FILES), blob["key"])
+        key = encryption.xchacha_decrypt_string(encryption.subkey(store.root, encryption.PURPOSE_FILES), blob["key"])
         out = bytearray()
         first, last = offset // CHUNK_BYTES, (offset + length - 1) // CHUNK_BYTES
         for index in range(first, last + 1):
@@ -1039,7 +1057,7 @@ def start_claim(
     if storage_used(store, user_id) + size > cfg.files.quota_bytes_per_user:
         raise FileQuotaError()
     with _blob_lock:
-        blob = _usable_blob(store, cfg, fingerprint, size)
+        blob = _usable_blob(store, fingerprint, size)
     if blob is None or size == 0:
         return None
     span = min(CLAIM_RANGE_BYTES, size)
@@ -1049,7 +1067,7 @@ def start_claim(
     with _claims_lock:
         for key in [key for key, claim in _claims.items() if claim.expires < now]:
             del _claims[key]
-        _claims[claim_id] = _Claim(user_id, fingerprint, ranges, now + CLAIM_SECONDS, name, declared_type, size, clean_folder(folder), expires_at, keep if keep in KEEPS else "")
+        _claims[claim_id] = _Claim(store.scope, user_id, fingerprint, ranges, now + CLAIM_SECONDS, name, declared_type, size, clean_folder(folder), expires_at, keep if keep in KEEPS else "")
     return claim_id, ranges
 
 
@@ -1059,14 +1077,14 @@ def answer_claim(store: Store, cfg: Config, user_id: int, claim_id: str, hashes:
     wrong. Raises ClaimError, or FileQuotaError as an upload would."""
     with _claims_lock:
         claim = _claims.pop(claim_id, None)
-    if claim is None or claim.user_id != user_id or claim.expires < time.monotonic() or len(hashes) != len(claim.ranges):
+    if claim is None or claim.scope != store.scope or claim.user_id != user_id or claim.expires < time.monotonic() or len(hashes) != len(claim.ranges):
         raise ClaimError()
     with _blob_lock:
-        blob = _usable_blob(store, cfg, claim.fingerprint, claim.size)
+        blob = _usable_blob(store, claim.fingerprint, claim.size)
         if blob is None:
             raise ClaimError()
         for (offset, length), answer in zip(claim.ranges, hashes):
-            wanted = hashlib.sha256(_read_plain_range(cfg, blob, offset, length)).hexdigest()
+            wanted = hashlib.sha256(_read_plain_range(store, blob, offset, length)).hexdigest()
             if not isinstance(answer, str) or not hmac.compare_digest(wanted, answer.lower()):
                 raise ClaimError()
         now = utc_now()
@@ -1098,7 +1116,7 @@ def answer_claim(store: Store, cfg: Config, user_id: int, claim_id: str, hashes:
     return file
 
 
-def _sweep_blobs(store: Store, cfg: Config) -> int:
+def _sweep_blobs(store: Store) -> int:
     """Blobs no record names, and blob bytes with no blob record (old enough
     that nothing is still writing them)."""
     removed = 0
@@ -1114,9 +1132,9 @@ def _sweep_blobs(store: Store, cfg: Config) -> int:
 
         store.delete_where(BUCKET_BLOBS, gone)
         for fingerprint in unused:
-            blob_path(cfg, fingerprint).unlink(missing_ok=True)
+            blob_path(store, fingerprint).unlink(missing_ok=True)
             removed += 1
-        directory = blobs_dir(cfg)
+        directory = blobs_dir(store)
         if directory.is_dir():
             old = time.time() - STRAY_AGE_SECONDS
             known = {str(key) for key, _ in store.all(BUCKET_BLOBS)}

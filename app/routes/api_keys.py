@@ -81,7 +81,7 @@ class APIKey(Reply, kw_only=True):
     created_by: Annotated[int, Meta(description="The admin who made this key for its owner. Absent if the owner made it.")] | UnsetType = UNSET
     created_by_name: str | UnsetType = UNSET
     may_sign_in: Annotated[bool, Meta(description="Whether this key may make a login link for its own account.")]
-    may_mint_keys: Annotated[bool, Meta(description="Whether this key may make keys for other accounts. Only the owner switches it on.")]
+    may_mint_keys: Annotated[bool, Meta(description="Whether this key may make keys for other accounts. Only the owner, or an instance admin on their own key, switches it on.")]
     minted_by_key: Annotated[str, Meta(description="The key that made this one, or empty. Revoking that key revokes this one.")]
     agent_key: Annotated[bool, Meta(description="A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent on MCP.")]
 
@@ -422,7 +422,7 @@ class SetKeyMintKeys(KeyIDPath):
 @route(
     "POST /api/keys/{key_id}/mint-keys", summary="Let one of your keys make keys",
     tag="API keys", access=SESSION_ONLY, feature="api_keys",
-    description="Owner only, on one of your own admin-role keys. When on, the key may make keys for other accounts "
+    description="The owner or an instance admin, on one of your own admin-role keys. When on, the key may make keys for other accounts "
     "(never the owner's) through POST /api/admin/users/{user_id}/keys, list them, and revoke them. Each key it "
     "makes records it, and revoking or deleting this key revokes them all.",
 )

@@ -9,7 +9,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from app.core import db
+from app.core import instances
 from app.models import files, runs, users
 from app.tests.support import new_holder
 
@@ -23,7 +23,11 @@ class ClaimTest(unittest.TestCase):
         holder, _ = new_holder(self, app_dir=str(Path(directory.name) / "data"))
         self.cfg = holder.get()
         self.cfg.app_dir.mkdir(parents=True, exist_ok=True)
-        self.store = db.open_store(self.cfg.database_path, self.cfg.secret_key, self.cfg.encrypt_at_rest)
+        # The instance's own database, as the server and a worker open it.
+        self.manager = instances.Manager.open(self.cfg)
+        self.addCleanup(self.manager.close)
+        self.store, release = self.manager.acquire(self.manager.create("Test").iid)
+        self.addCleanup(release)
         self.user = users.create_user(self.store, "User", users.ROLE_USER)
         made = files.create_file(self.store, self.cfg, self.user.id, "book.pdf", "application/pdf", len(DATA))
         files.write_chunk(self.store, self.cfg, made, 0, DATA)

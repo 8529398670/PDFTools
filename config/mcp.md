@@ -416,7 +416,7 @@ Change the label people see on an invite link's join page (1-80 characters). exp
 
 ## admin_rename_user
 
-Change another account's display name (1-80 characters). Only the owner renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.
+Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.
 
 |  |  |
 |---|---|
@@ -720,7 +720,7 @@ expires_at is when the account stops working (RFC 3339), or null for never. Once
 
 ## admin_set_user_role
 
-Make an account an admin, an ordinary user, or a viewer, who may read but change nothing. Only the owner takes an admin's rights away; the owner is always an admin, and nobody changes their own role. Becoming an admin ends the account's sessions and live login link.
+Make an account an admin, an ordinary user, or a viewer, who may read but change nothing. Only the owner takes an admin's rights away; the owner is always an admin, and nobody changes their own role. Becoming an admin ends the account's sessions and live login link. Inside an instance, only the owner makes or unmakes an instance_admin, and an instance_admin may take an admin's rights away.
 
 |  |  |
 |---|---|
@@ -732,7 +732,7 @@ Make an account an admin, an ordinary user, or a viewer, who may read but change
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
-| `role` | string | yes | one of `admin`, `user`, `viewer` |  |
+| `role` | string | yes | one of `instance_admin`, `admin`, `user`, `viewer` |  |
 | `user_id` | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
 
 ## admin_set_user_role_bulk
@@ -750,10 +750,10 @@ Runs admin_set_user_role once per item: items holds each call's arguments, share
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
-| `items[].role` | string | no | one of `admin`, `user`, `viewer` |  |
+| `items[].role` | string | no | one of `instance_admin`, `admin`, `user`, `viewer` |  |
 | `items[].user_id` | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
 | `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
-| `shared.role` | string | no | one of `admin`, `user`, `viewer` |  |
+| `shared.role` | string | no | one of `instance_admin`, `admin`, `user`, `viewer` |  |
 
 ## admin_set_user_theme
 
@@ -799,7 +799,7 @@ Put one theme (the Theme schema) on another account and make it the one it uses.
 
 ## admin_storage
 
-How many bytes everyone's files use together as quotas count them, what they take on disk with shared content stored once, and the disk's free and total bytes where the system says.
+How many bytes everyone's files use together as quotas count them, what they take on disk with shared content stored once, and this instance's storage limit (0 for none).
 
 |  |  |
 |---|---|
@@ -1535,6 +1535,7 @@ Routes an API key may call that have no tool, and why.
 | [`GET /api/chains/download`](api.md#get-apichainsdownload) | File bytes: MCP messages are JSON, and clients cap their size. chains_download_url gives each chain's. |
 | [`GET /api/mcp.json`](api.md#get-apimcpjson) | The MCP reference itself; tools/list gives the same list. |
 | [`GET /api/mcp.md`](api.md#get-apimcpmd) | The MCP reference itself, for people; tools/list gives the same list. |
+| [`GET /api/owner/instances`](api.md#get-apiownerinstances) | For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | [`GET /api/runs/download`](api.md#get-apirunsdownload) | File bytes: MCP messages are JSON, and clients cap their size. runs_download_url gives each run's. |
 | [`GET /api/runs/stream`](api.md#get-apirunsstream) | A stream for browsers, which needs a session. An agent polls runs_get or chains_get instead. |
 | [`POST /api/admin/keys/{key_id}/revoke`](api.md#post-apiadminkeyskey_idrevoke) | Manages API keys, which no MCP tool does. |
@@ -1544,5 +1545,8 @@ Routes an API key may call that have no tool, and why.
 | [`POST /api/keys/self/rotate`](api.md#post-apikeysselfrotate) | Makes an API key's credential, which no MCP tool does. |
 | [`POST /api/logout`](api.md#post-apilogout) | Ends a browser session; a key has none to end. |
 | [`POST /api/logs/events`](api.md#post-apilogsevents) | The browser's own activity reports (track.js), not an action. |
+| [`POST /api/owner/instances`](api.md#post-apiownerinstances) | For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
+| [`POST /api/owner/instances/{iid}/admins`](api.md#post-apiownerinstancesiidadmins) | For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
+| [`POST /api/owner/instances/{iid}/rename`](api.md#post-apiownerinstancesiidrename) | For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | [`POST /api/portal/owner-login-link`](api.md#post-apiportalowner-login-link) | ProjectPortal's own call: a way in as the owner is never an agent's tool. |
 | [`POST /mcp`](api.md#post-mcp) | The MCP endpoint itself. |

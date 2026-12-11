@@ -13,13 +13,12 @@ everywhere else, and comes in the X-CSRF-Token header instead.
 """
 from __future__ import annotations
 
-import shutil
 from datetime import datetime, timedelta
 from typing import Annotated, Any, ClassVar, Literal
 from urllib.parse import quote
 
 import msgspec
-from msgspec import UNSET, Meta, UnsetType
+from msgspec import Meta
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import FileResponse, Response, StreamingResponse
 
@@ -35,6 +34,7 @@ from app.models import retention
 from app.models import users
 from app.routes.admin import OkReply
 from app.routes.helpers import DateTime, Dir, Page, Paged, Refused, get_config, get_store, match_rows, not_found, restore_refusal, run, sorted_page
+from app.routes.instance_limits import instance_rules, storage_room
 from app.routes.logs import audit
 from app.routes.mcp_tools import files_download_url, files_on, files_start_upload
 
@@ -179,37 +179,27 @@ def my_storage(request: Request) -> MyStorage:
     return MyStorage(used_bytes=used, quota_bytes=get_config(request).files.quota_bytes_per_user)
 
 
-# What the system says about the disk, which it may not.
-DiskBytes = Annotated[int, Meta(description="Left out where the system will not say.")]
-
-
 class AllStorage(Reply, kw_only=True):
     used_bytes: Annotated[int, Meta(description="Every account's files added up, the way quotas count them: a file several accounts hold counts for each.")]
     stored_bytes: Annotated[int, Meta(description="What those files take on disk: content several files share is stored once.")]
-    disk_free_bytes: DiskBytes | UnsetType = UNSET
-    disk_total_bytes: DiskBytes | UnsetType = UNSET
+    quota_bytes: Annotated[int, Meta(description="The instance's storage limit, or 0 for none.")]
 
 
 @route(
     "GET /api/admin/storage", summary="Storage for everyone",
     tag="Files", role=ADMIN, feature="files",
     description="How many bytes everyone's files use together as quotas count them, what they take on "
-    "disk with shared content stored once, and the disk's free and total bytes where the system says.",
+    "disk with shared content stored once, and this instance's storage limit (0 for none).",
     mcp="admin_storage", read_only=True, enabled=files_on,
 )
 def all_storage(request: Request) -> AllStorage:
-    """Every account's files together, and what room the disk has left, which
-    no quota looks at. The disk figures are left out where the system will not
-    say. Over HTTP and as the MCP admin_storage tool."""
+    """Every account's files together, against the instance's storage limit.
+    The disk is shared by every instance, so its figures are the owner's
+    alone, in GET /api/owner/storage (spec INST-30). Over HTTP and as the MCP
+    admin_storage tool."""
     store = get_store(request)
-    body = AllStorage(used_bytes=models.storage_used(store), stored_bytes=models.disk_used(store))
-    try:
-        disk = shutil.disk_usage(get_config(request).files.dir)
-    except OSError:
-        return body
-    body.disk_free_bytes = disk.free
-    body.disk_total_bytes = disk.total
-    return body
+    limits, _ = instance_rules(request)
+    return AllStorage(used_bytes=models.storage_used(store), stored_bytes=models.disk_used(store), quota_bytes=limits.storage_bytes)
 
 
 class ListMyFiles(Page):
@@ -282,7 +272,7 @@ class CreateFile(RequestType):
 
 @route(
     "POST /api/files", summary="Start an upload",
-    tag="Files", feature="files", status=201, errors=(409,),
+    tag="Files", feature="files", status=201, errors=(409, 413),
     description="Then send every piece, in any order and several at once, and finish. A file over files.max_file_bytes, or one that "
     "would pass files.quota_bytes_per_user, is a 409.",
     reply_description="Created",
@@ -296,6 +286,7 @@ class CreateFile(RequestType):
 )
 def create_file(request: Request, body: CreateFile) -> FileUpload:
     """Start an upload, over HTTP and as the MCP files_start_upload tool."""
+    storage_room(request, body.size)
     store, user_id = get_store(request), actor_from(request).user.id
     try:
         file = models.create_file(
@@ -329,15 +320,17 @@ class ClaimReply(Reply):
 
 @route(
     "POST /api/claims", summary="Ask whether the server already has a file",
-    tag="Files", feature="files", errors=(409,),
+    tag="Files", feature="files", errors=(409, 413),
     description="Before uploading, say the file's fingerprint. When the server already holds that content "
     "(anyone's), it asks for the SHA-256 of a few random ranges of the file; a right answer to "
     "POST /api/claims/{claim_id} adds the file without sending it. The same checks as an upload come "
-    "first: a file over files.max_file_bytes, or one that would pass your quota, is a 409. Ten minutes to answer.",
+    "first: a file over files.max_file_bytes, or one that would pass your quota, is a 409, and one that would "
+    "pass the instance's storage limit a 413. Ten minutes to answer.",
 )
 def claim_file(request: Request, body: ClaimFile) -> ClaimReply:
     """The first half of an upload that may not be needed. Over HTTP only:
     the answer needs the file's bytes, which an MCP client would send anyway."""
+    storage_room(request, body.size)
     store, user_id = get_store(request), actor_from(request).user.id
     try:
         asked = models.start_claim(
@@ -376,9 +369,9 @@ def answer_claim(request: Request, body: AnswerClaim) -> File:
     except models.FileQuotaError as refusal:
         raise Refused(409, str(refusal)) from None
     if file.pdf_state == models.PDF_PENDING:
-        request.app.state.runner.look_at(file.id)
+        request.app.state.runner.look_at(store, file.id)
     else:
-        request.app.state.runner.publish(EVENT_FILES)
+        request.app.state.runner.publish(store.scope, EVENT_FILES)
     audit(request, KIND_ADMIN, "file claimed", {"file_id": file.id, "size": file.size})
     return _row(file)
 
@@ -473,7 +466,7 @@ def finish_file(request: Request, body: FileIDPath) -> File:
             raise Refused(404, LOST) from None
     finally:
         _locks.release(body.file_id, -1)
-    request.app.state.runner.look_at(finished.id)
+    request.app.state.runner.look_at(get_store(request), finished.id)
     audit(request, KIND_ADMIN, "file uploaded", {"file_id": finished.id, "size": finished.size})
     return _row(finished)
 
@@ -507,7 +500,7 @@ async def _send(request: Request, file: models.File, view: bool = False) -> Resp
     disposition = content_disposition(file.name, inline)
     extra = {"Content-Security-Policy": PDF_VIEW_CSP} if inline else {}
     if not file.encrypted:
-        path = models.readable_path(get_config(request), file)
+        path = models.readable_path(get_store(request), file)
         try:
             stat = await run(path.stat)
         except FileNotFoundError:
@@ -520,7 +513,7 @@ async def _send(request: Request, file: models.File, view: bool = False) -> Resp
             headers={"Content-Disposition": disposition, "Cache-Control": "private, no-store", **extra},
         )
     try:
-        reader = await run(models.FileReader, get_config(request), file)
+        reader = await run(models.FileReader, get_store(request), file)
     except models.FileMissingError:
         print(f"[files] file {file.id} has a record but not the right data on disk", flush=True)
         raise Refused(404, NO_SUCH_FILE) from None

@@ -67,14 +67,14 @@ class SharedFilesTest(RoutesTestCase or unittest.TestCase):  # type: ignore[misc
         for index in range(made.chunks):
             files.write_chunk(self.store, self.config, made, index, data[index * files.CHUNK_BYTES:(index + 1) * files.CHUNK_BYTES])
         files.finish_file(self.store, self.config, files.get_file(self.store, made.id))
-        files.adopt_blob(self.store, self.config, made.id)
+        files.adopt_blob(self.store, made.id)
         return files.get_file(self.store, made.id)
 
     def read(self, file: files.File) -> bytes:
-        return b"".join(files.FileReader(self.config, file))
+        return b"".join(files.FileReader(self.store, file))
 
     def blob_files(self) -> list[str]:
-        directory = files.blobs_dir(self.config)
+        directory = files.blobs_dir(self.store)
         return sorted(path.name for path in directory.iterdir()) if directory.is_dir() else []
 
     def test_two_accounts_same_content_one_copy(self) -> None:
@@ -83,8 +83,8 @@ class SharedFilesTest(RoutesTestCase or unittest.TestCase):  # type: ignore[misc
         self.assertEqual(first.blob, reference_fingerprint(DATA))
         self.assertEqual(first.blob, second.blob)
         self.assertEqual(self.blob_files(), [first.blob])
-        self.assertFalse(files.finished_path(self.config, first.id).exists())
-        self.assertFalse(files.finished_path(self.config, second.id).exists())
+        self.assertFalse(files.finished_path(self.store, first.id).exists())
+        self.assertFalse(files.finished_path(self.store, second.id).exists())
         self.assertEqual(self.read(first), DATA)
         self.assertEqual(self.read(second), DATA)
         # Quotas count each account's file in full; the disk holds it once.
@@ -101,7 +101,7 @@ class SharedFilesTest(RoutesTestCase or unittest.TestCase):  # type: ignore[misc
         self.assertEqual(first.blob, second.blob)
         self.assertEqual(self.read(second), DATA)
         # Not stored as plain text.
-        self.assertNotIn(DATA[:4096], files.blob_path(self.config, first.blob).read_bytes()[:20000])
+        self.assertNotIn(DATA[:4096], files.blob_path(self.store, first.blob).read_bytes()[:20000])
 
     def test_different_content_two_blobs(self) -> None:
         one = self.upload(self.owner.id)
@@ -167,7 +167,7 @@ class SharedFilesTest(RoutesTestCase or unittest.TestCase):  # type: ignore[misc
     def test_outputs_share_too(self) -> None:
         held = self.upload(self.owner.id)
         for user_id in (self.owner.id, self.user.id):
-            source = files.work_dir(self.config) / f"out-{user_id}.pdf"
+            source = files.work_dir(self.store) / f"out-{user_id}.pdf"
             source.write_bytes(DATA)
             made = files.add_output(self.store, self.config, user_id, "part.pdf", source, "run", held.id, {}, None)
             self.assertEqual(made.blob, held.blob)
@@ -189,7 +189,7 @@ class SharedFilesTest(RoutesTestCase or unittest.TestCase):  # type: ignore[misc
 
     def test_missing_blob_bytes_are_made_again(self) -> None:
         first = self.upload(self.owner.id)
-        files.blob_path(self.config, first.blob).unlink()
+        files.blob_path(self.store, first.blob).unlink()
         second = self.upload(self.user.id)
         self.assertEqual(second.blob, first.blob)
         self.assertEqual(self.read(first), DATA)

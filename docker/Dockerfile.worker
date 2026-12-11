@@ -9,9 +9,13 @@
 # ship no musllinux wheels, and RapidOCR caps Python below 3.13. Until then it
 # runs the same pikepdf actions the server's code defines.
 #
-# It shares only the data directory with the server: the database (SQLite in
-# WAL mode; a claimed run is leased, app/models/runs.py), the stored files
-# and the work directory. It publishes no port and runs with no network.
+# It shares only the data directory with the server: control.db, which lists
+# the instances, and each instance's own instances/<iid>/ (its app.db, in
+# SQLite WAL mode with each claimed run leased, app/models/runs.py; its
+# storage/; its work/). Each run is done inside its own instance only. It
+# never moves or migrates anything: on the first start after the instances
+# upgrade it waits for the server to move app.db and storage/ into the
+# Default instance. It publishes no port and runs with no network.
 
 FROM python:3.12-slim-bookworm
 

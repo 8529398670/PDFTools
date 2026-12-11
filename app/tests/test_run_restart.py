@@ -89,7 +89,7 @@ class RestartTest(RoutesTestCase or unittest.TestCase):  # type: ignore[misc]
         runner = self.app.state.runner
         source = self.upload(self.user.id)
         one = runs.create_run(self.store, self.user.id, "split_bookmarks", source, {"level": 1})
-        runner.cancel(one.id)
+        runner.cancel(self.store, one.id)
         self.assertEqual(runs.get_run(self.store, one.id).state, runs.CANCELLED)
         status, _ = self.restart(one.id)
         self.assertEqual(status, 200)

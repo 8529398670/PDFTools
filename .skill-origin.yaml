@@ -1,7 +1,7 @@
 # Written by the skill that scaffolded this app; `webserver-upgrade` reads and
 # updates it. Commit it: it is how an update knows where this app started.
 skill: python-webserver
-commit: 9b49a2287e0b25fc218aeacf50fc0311af34dc5f
+commit: 044fdd91faac27d219d8b096676044f942780578
 project_name: "PDFTools"
 slug: pdftools
 port: 27079

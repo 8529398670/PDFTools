@@ -21,7 +21,7 @@ from app.actions import ACTIONS, ActionError, options_record, parse_options
 from app.apidocs import PATH, QUERY, Reply, route
 from app.apidocs import Request as RequestType
 from app.core import sse
-from app.core.config import Config
+from app.core.db import Store
 from app.core.logs import KIND_ADMIN
 from app.core.security import actor_from, decrypt_cookie, still_signed_in
 from app.models import RestoreError, to_iso
@@ -152,7 +152,7 @@ class StartAction(RequestType):
 )
 def start_action(request: Request, body: StartAction) -> RunRow:
     started = _start(request, body.action, body.file_id, body.options)
-    request.app.state.runner.publish(sse.event("runs", "1"))
+    request.app.state.runner.publish(get_store(request).scope, sse.event("runs", "1"))
     return _run_row(request, started, [])
 
 
@@ -215,7 +215,7 @@ def start_many(request: Request, body: StartMany) -> StartManyReply:
             if refusal.status == 400:
                 raise
             skipped.append(Skipped(file_id=file_id, error=refusal.message))
-    request.app.state.runner.publish(sse.event("runs", "1"))
+    request.app.state.runner.publish(get_store(request).scope, sse.event("runs", "1"))
     return StartManyReply(runs=started, skipped=skipped)
 
 
@@ -283,7 +283,7 @@ def cancel_run(request: Request, body: RunIDPath) -> OkReply:
 
         chains.cancel_chain(get_store(request), one.chain_id)
     else:
-        request.app.state.runner.cancel(one.id)
+        request.app.state.runner.cancel(get_store(request), one.id)
     audit(request, KIND_ADMIN, "run cancelled", {"run_id": one.id})
     return OkReply(ok=True)
 
@@ -328,9 +328,9 @@ def delete_run(request: Request, body: RunIDPath) -> OkReply:
     if one is None:
         raise Refused(404, NO_SUCH_RUN)
     if one.state not in models.FINISHED:
-        request.app.state.runner.cancel(one.id)
+        request.app.state.runner.cancel(get_store(request), one.id)
     models.delete_run(get_store(request), one.id, actor_from(request).user.id)
-    request.app.state.runner.publish(sse.event("runs", "1"))
+    request.app.state.runner.publish(get_store(request).scope, sse.event("runs", "1"))
     audit(request, KIND_ADMIN, "run deleted", {"run_id": one.id})
     return OkReply(ok=True)
 
@@ -350,7 +350,7 @@ def restore_run(request: Request, body: RunIDPath) -> RunRow:
         restored = models.restore_run(store, get_config(request), body.run_id, user.id, False)
     except RestoreError as refused:
         raise restore_refusal(refused) from None
-    request.app.state.runner.publish(sse.event("runs", "1"))
+    request.app.state.runner.publish(get_store(request).scope, sse.event("runs", "1"))
     audit(request, KIND_ADMIN, "run restored", {"run_id": restored.id})
     return _run_row(request, restored)
 
@@ -375,7 +375,7 @@ class _Sink:
         return data
 
 
-def zip_stream(cfg: Config, made: list[file_models.File], folders: list[str] | None = None) -> Iterator[bytes]:
+def zip_stream(store: Store, made: list[file_models.File], folders: list[str] | None = None) -> Iterator[bytes]:
     """A zip of made, written as it is read: nothing is staged on disk or held
     in memory beyond one piece. Stored, not deflated: a PDF's streams are
     compressed already, and deflating gigabytes again would only cost time.
@@ -396,7 +396,7 @@ def zip_stream(cfg: Config, made: list[file_models.File], folders: list[str] | N
             info.compress_type = zipfile.ZIP_STORED
             info.file_size = file.size
             with archive.open(info, "w", force_zip64=file.size >= 0xFFFFFFFF) as writer:
-                for piece in file_models.FileReader(cfg, file):
+                for piece in file_models.FileReader(store, file):
                     writer.write(piece)
                     yield sink.take()
             yield sink.take()
@@ -422,7 +422,7 @@ async def download_run(request: Request, body: RunIDPath) -> Response:
     headers = {"Content-Disposition": content_disposition(zip_name(one.action, one.file_name)), "Cache-Control": "private, no-store"}
     if request.method == "HEAD":
         return Response(media_type="application/zip", headers=headers)
-    return StreamingResponse(zip_stream(get_config(request), made), media_type="application/zip", headers=headers)
+    return StreamingResponse(zip_stream(get_store(request), made), media_type="application/zip", headers=headers)
 
 
 class RunIDs(RequestType):
@@ -472,7 +472,7 @@ async def download_runs(request: Request, body: RunIDs) -> Response:
     headers = {"Content-Disposition": content_disposition(name), "Cache-Control": "private, no-store"}
     if request.method == "HEAD":
         return Response(media_type="application/zip", headers=headers)
-    return StreamingResponse(zip_stream(get_config(request), made, folders if several else None),
+    return StreamingResponse(zip_stream(get_store(request), made, folders if several else None),
                              media_type="application/zip", headers=headers)
 
 
@@ -492,7 +492,8 @@ async def stream_changes(request: Request) -> Response:
         raise Refused(403, "a browser session is needed")
     credential = decrypt_cookie(cfg, request.cookies.get(cfg.session_cookie_name, ""))
     user_id = actor.user.id
-    hub: sse.Hub = request.app.state.work_hub
+    # The scope's own hub: a page hears only its own instance.
+    hub = request.app.state.work_hubs.for_key(store.scope)
     client = hub.join()
     if client is None:
         return error(503, "too many live streams")

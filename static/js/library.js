@@ -62,7 +62,8 @@ const Library = {
     window.addEventListener( "nav" , ( event ) => {
       if ( event.detail.screen === "library" && this.stale ) this.refreshSoon();
     } );
-    if ( me.role === "admin" ) {
+    // admin and instance_admin both (App.isAdmin).
+    if ( App.isAdmin( me ) ) {
       Dom.show( Dom.get( "files-everyone-field" ) , true );
       Dom.get( "files-everyone" ).addEventListener( "change" , this.onEveryone.bind( this ) );
     }
@@ -449,13 +450,15 @@ const Library = {
         .replace( "{used}" , Files.size( usage.used_bytes ) )
         .replace( "{quota}" , Files.size( usage.quota_bytes ) ) );
       Dom.show( Dom.get( "files-usage" ) , true );
-      if ( this.me.role !== "admin" ) return;
+      if ( !App.isAdmin( this.me ) ) return;
       const all = await Api.allStorage();
-      const line = all.disk_free_bytes === undefined ? I18n.get( "files.usage_all" ) : I18n.get( "files.usage_all_disk" );
+      // The instance's storage limit, when it has one. The disk's own
+      // figures are the owner's alone (GET /api/owner/storage).
+      const line = all.quota_bytes > 0 ? I18n.get( "files.usage_all_quota" ) : I18n.get( "files.usage_all" );
       Dom.text( Dom.get( "files-usage-all" ) , line
         .replace( "{used}" , Files.size( all.used_bytes ) )
         .replace( "{stored}" , Files.size( all.stored_bytes ) )
-        .replace( "{free}" , Files.size( all.disk_free_bytes || 0 ) ) );
+        .replace( "{quota}" , Files.size( all.quota_bytes ) ) );
     } catch ( error ) { /* the list works without this */ }
     Dom.show( Dom.get( "files-usage-all" ) , this.everyone );
   },
