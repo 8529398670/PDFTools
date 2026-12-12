@@ -229,7 +229,7 @@ def static_asset(method: str, path: str) -> bool:
     contain a dot, which is why those are ruled out first."""
     if method not in ("GET", "HEAD"):
         return False
-    if path.startswith(("/api/", "/login/", "/join/", "/mcp")):
+    if path.startswith(("/api/", "/login/", "/join/", "/view/", "/mcp")):
         return False
     return posixpath.splitext(path)[1] != ""
 
@@ -238,6 +238,7 @@ def static_asset(method: str, path: str) -> bool:
 # each of those calls takes a PIN or mints an account.
 SIGN_IN_PATHS = frozenset({
     "/api/login",
+    "/api/view",
     "/api/login/two-factor",
     "/api/join/info",
     "/api/join/match",

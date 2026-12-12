@@ -10,7 +10,7 @@ from starlette.routing import Route
 from app.routes import brand
 from app.tests.route_support import RoutesTestCase
 
-STREAMS = {"/api/owner/logs/stream", "/api/runs/stream"}  # never end; app/core/sse.py sets no-store itself
+STREAMS = {"/api/owner/logs/stream", "/api/runs/stream", "/api/changes"}  # never end; app/core/sse.py sets no-store itself
 
 
 class NoStoreTest(RoutesTestCase):

@@ -86,6 +86,9 @@ const Nav = {
 
   available( name ) {
     const view = document.querySelector( '.view[data-view="' + name + '"]' );
+    // A viewer (or a view link) runs nothing: screens marked data-write, the
+    // tools, are not offered (App.showViewOnly).
+    if ( view && view.hasAttribute( "data-write" ) && document.documentElement.hasAttribute( "data-view-only" ) ) return false;
     return Boolean( view ) && !view.hidden;
   },
 

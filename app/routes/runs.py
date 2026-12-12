@@ -23,7 +23,7 @@ from app.apidocs import Request as RequestType
 from app.core import sse
 from app.core.db import Store
 from app.core.logs import KIND_ADMIN
-from app.core.security import actor_from, decrypt_cookie, still_signed_in
+from app.core.security import actor_from, decrypt_cookie, still_signed_in_as
 from app.models import RestoreError, to_iso
 from app.models import files as file_models
 from app.models import runs as models
@@ -499,6 +499,6 @@ async def stream_changes(request: Request) -> Response:
         return error(503, "too many live streams")
 
     async def allowed() -> bool:
-        return await run(still_signed_in, store, credential, user_id)
+        return await run(still_signed_in_as, store, credential, user_id)
 
     return sse.EventStream(hub, client, allowed, opening=(sse.retry(sse.RETRY_MS),))

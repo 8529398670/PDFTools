@@ -505,10 +505,11 @@ const Library = {
     const view = this.everyone ? Api.anyFileViewPath( file.id ) : Api.fileViewPath( file.id );
     const download = Dom.el( "a" , { class: "btn btn-sm btn-outline-secondary" , attrs: { "data-label": "button" } } );
     PdfLinks.link( download , view , path , file.name );
-    const split = !this.everyone ? Dom.el( "button" , {
+    const split = !this.everyone && !document.documentElement.hasAttribute( "data-view-only" ) ? Dom.el( "button" , {
       class: "btn btn-sm btn-outline-primary",
       text: I18n.get( "library.split_button" ),
       on: { click: () => this.split( [ file ] ) },
+      attrs: { "data-write": "" },
     } ) : null;
     if ( split && !this.splittable( file ) ) split.disabled = true;
 
@@ -539,10 +540,11 @@ const Library = {
       Dom.el( "td" , { class: "text-nowrap" , children: [ Dom.rowActions( file.name , [
         split,
         download,
-        Dom.el( "button" , {
+        document.documentElement.hasAttribute( "data-view-only" ) ? null : Dom.el( "button" , {
           class: "btn btn-sm btn-outline-danger",
           text: I18n.get( "files.delete_button" ),
           on: { click: () => this.remove( file ) },
+          attrs: { "data-write": "" },
         } ),
       ] , 1 ) ] } ),
     ];
@@ -551,6 +553,8 @@ const Library = {
   },
 
   nameCell( file , link ) {
+    // A viewer renames nothing (the server answers 403 view_only).
+    if ( document.documentElement.hasAttribute( "data-view-only" ) ) return Dom.el( "span" , { text: file.name } );
     const mine = !this.everyone;
     const rename = ( name , expect ) => mine ? Api.renameFile( file.id , name , expect ) : Api.renameAnyFile( file.id , name , expect );
     return Dom.editable( file.name , {

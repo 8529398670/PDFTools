@@ -154,6 +154,7 @@ const Runs = {
       class: "btn btn-sm btn-outline-secondary",
       text: I18n.get( "ui.cancel" ),
       on: { click: () => this.cancel( one ) },
+      attrs: { "data-write": "" },
     } ) : null;
     // A chain's step starts again with its chain, on the chain's screen.
     const restart = [ "cancelled" , "failed" ].includes( one.state ) && !one.chain_id ? Dom.el( "button" , {
@@ -163,6 +164,7 @@ const Runs = {
         Dom.el( "span" , { text: I18n.get( "runs.restart_button" ) } ),
       ],
       on: { click: () => this.restart( one ) },
+      attrs: { "data-write": "" },
     } ) : null;
     // A finished run started again on the same PDF, with other options.
     const rerun = one.state === "done" && !one.chain_id ? Dom.el( "button" , {
@@ -172,11 +174,13 @@ const Runs = {
         Dom.el( "span" , { text: I18n.get( "runs.rerun_button" ) } ),
       ],
       on: { click: () => this.rerun( one ) },
+      attrs: { "data-write": "" },
     } ) : null;
     const remove = Dom.el( "button" , {
       class: "btn btn-sm btn-outline-danger",
       text: I18n.get( "runs.delete_button" ),
       on: { click: () => this.remove( one ) },
+      attrs: { "data-write": "" },
     } );
     const made = one.outputs > 0
       ? I18n.get( "runs.made" ).replace( "{count}" , one.outputs ).replace( "{size}" , Files.size( one.output_bytes ) )
@@ -187,7 +191,7 @@ const Runs = {
       Dom.el( "td" , { class: "runs-state" , children: this.stateCell( one ) } ),
       Dom.el( "td" , { class: "text-nowrap" , text: made } ),
       Dom.el( "td" , { class: "text-nowrap" , children: [ Dom.when( one.created_at ) ] } ),
-      Dom.el( "td" , { class: "text-nowrap" , children: [ Dom.rowActions( one.file_name , [ zip , restart , rerun , toggle , cancel , remove ] , 2 ) ] } ),
+      Dom.el( "td" , { class: "text-nowrap" , children: [ Dom.rowActions( one.file_name , document.documentElement.hasAttribute( "data-view-only" ) ? [ zip , toggle ] : [ zip , restart , rerun , toggle , cancel , remove ] , 2 ) ] } ),
     ] } );
   },
 

@@ -33,3 +33,28 @@ def set_pdf_links(store: Store, user_id: int, choice: str) -> bool:
             record["pdf_links"] = choice
 
     return store.update_value(BUCKET_USERS, user_id, mutate) is not None
+
+
+# Copying an account (app/models/user_data.py): the source's choice, only
+# when the target has kept the default. A setting, so never mirrored.
+from app.core.db import Transaction  # noqa: E402
+from app.models.user_data import SETTINGS_NOT_MIRRORED, CopyOptions, IDMap, PartReport, register_user_data  # noqa: E402
+from app.models.users import User  # noqa: E402
+
+
+def copy_pdf_links(tx: Transaction, from_user: User, to_user: User, ids: IDMap, options: CopyOptions) -> PartReport:
+    report = PartReport()
+    theirs = (tx.get(BUCKET_USERS, from_user.id) or {}).get("pdf_links", "")
+    if not theirs:
+        return report
+    record = tx.get(BUCKET_USERS, to_user.id)
+    if record.get("pdf_links"):
+        report.skipped = 1
+        return report
+    record["pdf_links"] = theirs
+    tx.put(BUCKET_USERS, to_user.id, record)
+    report.copied = 1
+    return report
+
+
+register_user_data("pdf_links", copy_pdf_links, not_mirrored=SETTINGS_NOT_MIRRORED)

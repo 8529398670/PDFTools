@@ -46,3 +46,29 @@ def set_tool_modes(store: Store, user_id: int, modes: dict[str, str]) -> bool:
             record.pop("tool_modes", None)
 
     return store.update_value(BUCKET_USERS, user_id, mutate) is not None
+
+
+# Copying an account (app/models/user_data.py): the source's choices, only
+# when the target has made none of its own. A setting, so never mirrored.
+from app.core.db import Transaction  # noqa: E402
+from app.models.user_data import SETTINGS_NOT_MIRRORED, CopyOptions, IDMap, PartReport, register_user_data  # noqa: E402
+from app.models.users import User  # noqa: E402
+
+
+def copy_tool_modes(tx: Transaction, from_user: User, to_user: User, ids: IDMap, options: CopyOptions) -> PartReport:
+    """Counted by choice."""
+    report = PartReport()
+    theirs = (tx.get(BUCKET_USERS, from_user.id) or {}).get("tool_modes") or {}
+    if not theirs:
+        return report
+    record = tx.get(BUCKET_USERS, to_user.id)
+    if record.get("tool_modes"):
+        report.skipped = len(theirs)
+        return report
+    record["tool_modes"] = dict(theirs)
+    tx.put(BUCKET_USERS, to_user.id, record)
+    report.copied = len(theirs)
+    return report
+
+
+register_user_data("tool_modes", copy_tool_modes, not_mirrored=SETTINGS_NOT_MIRRORED)

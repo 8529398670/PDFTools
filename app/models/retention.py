@@ -146,3 +146,29 @@ def expire_due(store: Store) -> int:
 
 def record_of(policy: Policy) -> Record:
     return {"import_days": policy.import_days, "output_days": policy.output_days, "max_days": policy.max_days}
+
+
+# Copying an account (app/models/user_data.py): the source's own retention
+# choice, only when the target follows the policy. Files already in the
+# target keep their expiry; copied files keep the expiry they had. A setting,
+# so never mirrored.
+from app.core.db import Transaction  # noqa: E402
+from app.models.user_data import SETTINGS_NOT_MIRRORED, CopyOptions, IDMap, PartReport, register_user_data  # noqa: E402
+from app.models.users import User  # noqa: E402
+
+
+def copy_retention(tx: Transaction, from_user: User, to_user: User, ids: IDMap, options: CopyOptions) -> PartReport:
+    report = PartReport()
+    theirs = tx.get(BUCKET_RETENTION, _user_key(from_user.id)) or {}
+    if theirs.get("import_days") is None and theirs.get("output_days") is None:
+        return report
+    mine = tx.get(BUCKET_RETENTION, _user_key(to_user.id)) or {}
+    if mine.get("import_days") is not None or mine.get("output_days") is not None:
+        report.skipped = 1
+        return report
+    tx.put(BUCKET_RETENTION, _user_key(to_user.id), {"import_days": theirs.get("import_days"), "output_days": theirs.get("output_days")})
+    report.copied = 1
+    return report
+
+
+register_user_data("retention", copy_retention, not_mirrored=SETTINGS_NOT_MIRRORED)

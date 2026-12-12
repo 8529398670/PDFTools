@@ -18,6 +18,7 @@ from app.core.db import BUCKET_API_KEYS
 from app.models import from_iso, to_iso, utc_now
 from app.models.api_keys import APIKey, void_what_keys_made_tx
 from app.models.login_tokens import delete_login_tokens_for_user, delete_pending_login_tokens
+from app.models.mirrors import delete_mirrors_for_user_tx
 from app.models.sessions import destroy_sessions_for_user
 from app.models.sign_in import delete_challenges_for_user
 from app.models.two_factor import clear_record
@@ -36,6 +37,7 @@ from app.models.users import (  # noqa: F401 -- the errors are re-exported for t
     may_act_on_tx,
     owner_id_tx,
 )
+from app.models.view_links import delete_view_links_for_user_tx, revoke_view_links_for_user_tx
 
 
 class SelfDeleteError(Exception):
@@ -232,6 +234,9 @@ def _revoke_all_tx(tx: Transaction, user_id: int, record: dict) -> Revoked:
         sessions=destroy_sessions_for_user(tx, user_id),
         login_links=delete_pending_login_tokens(tx, user_id),
     )
+    # A view link is a way in, if only to look: its sessions went with the
+    # account's other sessions above.
+    revoke_view_links_for_user_tx(tx, user_id)
     delete_challenges_for_user(tx, user_id)
     now = to_iso(utc_now())
     for key_id, key_record in tx.all(BUCKET_API_KEYS):
@@ -285,6 +290,9 @@ def delete_user(store: Store, user_id: int, actor_id: int | None) -> Revoked | N
             login_links=delete_login_tokens_for_user(tx, user_id),
             api_keys=tx.delete_where(BUCKET_API_KEYS, lambda _key, key_record: key_record["user_id"] == user_id),
         )
+        delete_view_links_for_user_tx(tx, user_id)
+        # The copies a mirror made stay with the other account.
+        delete_mirrors_for_user_tx(tx, user_id)
         delete_challenges_for_user(tx, user_id)
         tx.delete(BUCKET_USERS, user_id)
     return removed

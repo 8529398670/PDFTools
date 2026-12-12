@@ -45,7 +45,7 @@ const Watermarks = {
     const unlikely = findings.filter( ( finding ) => finding.confidence < this.unlikelyBelow && finding.actionable );
     const button = onRemove ? Dom.el( "button" , {
       class: "btn btn-sm btn-primary",
-      attrs: { type: "button" },
+      attrs: { type: "button" , "data-write": "" },
       children: [
         Dom.el( "i" , { class: "bi bi-eraser me-1" , attrs: { "aria-hidden": "true" } } ),
         Dom.el( "span" ),

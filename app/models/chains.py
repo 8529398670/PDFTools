@@ -248,3 +248,9 @@ def sweep_chains(store: Store) -> int:
     """For the retention job: a chain whose runs are all gone."""
     live = {record.get("chain_id") for _, record in store.all(BUCKET_RUNS)}
     return store.delete_where(BUCKET_CHAINS, lambda key, record: record["id"] not in live and record.get("state") in FINISHED)
+
+
+# Copying an account: a chain is runs (app/models/runs.py), which are not copied.
+from app.models.user_data import register_user_data_not_copied  # noqa: E402
+
+register_user_data_not_copied("chains", "runs of several tools on one file, which are not copied")

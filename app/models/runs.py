@@ -401,3 +401,11 @@ def sweep_runs(store: Store) -> int:
         return record["state"] in FINISHED and empty and finished is not None and finished < day_ago
 
     return store.delete_where(BUCKET_RUNS, gone)
+
+
+# Copying an account (app/models/user_data.py): runs are work the server did
+# for that account, and what they made goes with its retention. A copy of a
+# queued run would run again under the target's name.
+from app.models.user_data import register_user_data_not_copied  # noqa: E402
+
+register_user_data_not_copied("runs", "work the server did for that account, and its short-lived results: run the tool again on the copied files")
