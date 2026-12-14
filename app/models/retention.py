@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 from app.core.db import BUCKET_FILES, BUCKET_RETENTION, Record, Store
 from app.models import from_iso, to_iso, utc_now
@@ -153,6 +154,7 @@ def record_of(policy: Policy) -> Record:
 # target keep their expiry; copied files keep the expiry they had. A setting,
 # so never mirrored.
 from app.core.db import Transaction  # noqa: E402
+from app.models.transfer import BadBundleError  # noqa: E402
 from app.models.user_data import SETTINGS_NOT_MIRRORED, CopyOptions, IDMap, PartReport, register_user_data  # noqa: E402
 from app.models.users import User  # noqa: E402
 
@@ -171,4 +173,47 @@ def copy_retention(tx: Transaction, from_user: User, to_user: User, ids: IDMap, 
     return report
 
 
-register_user_data("retention", copy_retention, not_mirrored=SETTINGS_NOT_MIRRORED)
+def export_retention(tx: Transaction, user: User, out: Any) -> None:
+    """One line, {import_days, output_days}, when the account made its own
+    choice. The global policy is the instance's, not the account's."""
+    mine = tx.get(BUCKET_RETENTION, _user_key(user.id)) or {}
+    if mine.get("import_days") is not None or mine.get("output_days") is not None:
+        out.write({"import_days": mine.get("import_days"), "output_days": mine.get("output_days")})
+
+
+def _days_of(line: dict[str, Any], key: str) -> int | None:
+    value = line.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= DAYS_MAX:
+        raise BadBundleError(f"retention: {key} must be 0-{DAYS_MAX} days or empty")
+    return value
+
+
+def import_retention(tx: Transaction, user: User, reader: Any, ids: IDMap, options: CopyOptions) -> PartReport:
+    """export_retention's line given to the account, only when it follows the
+    policy, as copy_retention does. Saved as sent: it is clamped to the
+    target's longest whenever it is applied."""
+    report = PartReport()
+    for line in reader:
+        import_days, output_days = _days_of(line, "import_days"), _days_of(line, "output_days")
+        if import_days is None and output_days is None:
+            raise BadBundleError("retention: no choice")
+        mine = tx.get(BUCKET_RETENTION, _user_key(user.id)) or {}
+        if mine.get("import_days") is not None or mine.get("output_days") is not None:
+            report.skipped += 1
+            continue
+        tx.put(BUCKET_RETENTION, _user_key(user.id), {"import_days": import_days, "output_days": output_days})
+        report.copied += 1
+    return report
+
+
+def left_retention(tx: Transaction, user: User) -> None:
+    """The account's own choice goes with it: it is a record of its own, which
+    the account delete does not remove."""
+    tx.delete(BUCKET_RETENTION, _user_key(user.id))
+
+
+register_user_data(
+    "retention", copy_retention, export=export_retention, import_=import_retention, not_mirrored=SETTINGS_NOT_MIRRORED, left=left_retention
+)

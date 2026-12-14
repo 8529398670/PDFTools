@@ -44,7 +44,7 @@ def copy_files(tx: Transaction, from_user: User, to_user: User, ids: IDMap, opti
         if file.deleted or not copyable(file):
             continue
         if file.user_id == from_user.id:
-            theirs.append(file)
+            theirs.append( file )
         elif file.user_id == to_user.id:
             existing.add(name_key(file.name))
     taken = set(existing)
@@ -53,8 +53,8 @@ def copy_files(tx: Transaction, from_user: User, to_user: User, ids: IDMap, opti
             report.skipped += 1
             continue
         name = file.name
-        if name_key(name) in existing:
-            report.clash(name)
+        if name_key( name ) in existing:
+            report.clash( name )
             if options.on_name_clash == CLASH_SKIP:
                 report.skipped += 1
                 continue

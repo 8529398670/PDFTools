@@ -349,6 +349,7 @@ Remove an account for good, with its sessions, login link and API keys. Cannot b
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `moved` | boolean | no |  | true once the account moved to another instance and the import there answered: each kind of record then removes here what the move took along (AUTH-89). |
 | `user_id` | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
 
 ## admin_delete_user_bulk
@@ -366,8 +367,10 @@ Runs admin_delete_user once per item: items holds each call's arguments, shared 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
+| `items[].moved` | boolean | no |  | true once the account moved to another instance and the import there answered: each kind of record then removes here what the move took along (AUTH-89). |
 | `items[].user_id` | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
 | `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
+| `shared.moved` | boolean | no |  | true once the account moved to another instance and the import there answered: each kind of record then removes here what the move took along (AUTH-89). |
 
 ## admin_get_theme_defaults
 
@@ -1678,17 +1681,28 @@ Routes an API key may call that have no tool, and why.
 
 | Route | Why |
 |---|---|
+| [`GET /api/account/retention`](api.md#get-apiaccountretention) | A setting on the Settings screen, kept out of MCP with the other retention routes so a client does not change how long the account's files are kept. |
+| [`GET /api/admin/retention`](api.md#get-apiadminretention) | An admin's policy over everyone's files, kept out of MCP: a client acts on its own account's files. |
 | [`GET /api/admin/users/{user_id}/keys`](api.md#get-apiadminusersuser_idkeys) | Manages API keys, which no MCP tool does. |
 | [`GET /api/api.json`](api.md#get-apiapijson) | The API reference itself; GET /api/mcp.json is the MCP one. |
 | [`GET /api/api.md`](api.md#get-apiapimd) | The API reference itself, for people; GET /api/api.json is the same as JSON. |
 | [`GET /api/chains/download`](api.md#get-apichainsdownload) | File bytes: MCP messages are JSON, and clients cap their size. chains_download_url gives each chain's. |
+| [`GET /api/files/{file_id}/view`](api.md#get-apifilesfile_idview) | File bytes, inline for a browser's PDF viewer: MCP messages are JSON, and clients cap their size. files_download_url gives a file's. |
 | [`GET /api/mcp.json`](api.md#get-apimcpjson) | The MCP reference itself; tools/list gives the same list. |
 | [`GET /api/mcp.md`](api.md#get-apimcpmd) | The MCP reference itself, for people; tools/list gives the same list. |
 | [`GET /api/owner/instances`](api.md#get-apiownerinstances) | For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | [`GET /api/runs/download`](api.md#get-apirunsdownload) | File bytes: MCP messages are JSON, and clients cap their size. runs_download_url gives each run's. |
 | [`GET /api/runs/stream`](api.md#get-apirunsstream) | A stream for browsers, which needs a session. An agent polls runs_get or chains_get instead. |
+| [`POST /api/account/pdf-links`](api.md#post-apiaccountpdf-links) | A choice about the browser's own screens (what a PDF link does there); an MCP client clicks no links. |
+| [`POST /api/account/retention`](api.md#post-apiaccountretention) | A setting on the Settings screen, kept out of MCP so a client does not change how long the account's files are kept. |
+| [`POST /api/account/tool-modes`](api.md#post-apiaccounttool-modes) | A choice about the browser's own screens (whether a tool runs in this browser); an MCP client's runs are always on the server. |
 | [`POST /api/admin/keys/{key_id}/revoke`](api.md#post-apiadminkeyskey_idrevoke) | Manages API keys, which no MCP tool does. |
+| [`POST /api/admin/retention`](api.md#post-apiadminretention) | An admin's policy over everyone's files, kept out of MCP: a client acts on its own account's files. |
+| [`POST /api/admin/users/{user_id}/export`](api.md#post-apiadminusersuser_idexport) | a transfer bundle is a binary stream |
+| [`POST /api/admin/users/{user_id}/import`](api.md#post-apiadminusersuser_idimport) | a transfer bundle is a binary stream |
 | [`POST /api/admin/users/{user_id}/keys`](api.md#post-apiadminusersuser_idkeys) | Makes an API key, which no MCP tool does. |
+| [`POST /api/claims`](api.md#post-apiclaims) | Part of the browser's upload, which skips sending a file the server already has; an MCP client uploads with files_start_upload. |
+| [`POST /api/claims/{claim_id}`](api.md#post-apiclaimsclaim_id) | Part of the browser's upload, which skips sending a file the server already has; an MCP client uploads with files_start_upload. |
 | [`POST /api/files/{file_id}/chunks/{index}`](api.md#post-apifilesfile_idchunksindex) | File bytes: MCP messages are JSON, and clients cap their size. |
 | [`POST /api/keys/self/revoke`](api.md#post-apikeysselfrevoke) | Revokes the calling key: over MCP it would end the connection's own key. |
 | [`POST /api/keys/self/rotate`](api.md#post-apikeysselfrotate) | Makes an API key's credential, which no MCP tool does. |
@@ -1697,5 +1711,6 @@ Routes an API key may call that have no tool, and why.
 | [`POST /api/owner/instances`](api.md#post-apiownerinstances) | For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | [`POST /api/owner/instances/{iid}/admins`](api.md#post-apiownerinstancesiidadmins) | For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | [`POST /api/owner/instances/{iid}/rename`](api.md#post-apiownerinstancesiidrename) | For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
+| [`POST /api/owner/instances/{iid}/users/{user_id}/move`](api.md#post-apiownerinstancesiidusersuser_idmove) | For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | [`POST /api/portal/owner-login-link`](api.md#post-apiportalowner-login-link) | ProjectPortal's own call: a way in as the owner is never an agent's tool. |
 | [`POST /mcp`](api.md#post-mcp) | The MCP endpoint itself. |

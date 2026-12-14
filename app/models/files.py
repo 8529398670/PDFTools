@@ -63,7 +63,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
-from app.core import config_secret, encryption
+from app.core import config_secret , encryption
 from app.core.config import FILE_CHUNK_BYTES as CHUNK_BYTES
 from app.core.config import WORK_DIR_NAME, Config
 from app.core.db import BUCKET_BLOBS, BUCKET_FILES, Record, Store, Transaction
@@ -113,36 +113,36 @@ CLAIM_RANGE_BYTES = 64 * 1024
 CLAIM_SECONDS = 10 * 60
 
 
-class BadFileError(Exception):
-    def __init__(self) -> None:
-        super().__init__("a file needs a name and a size")
+class BadFileError( Exception ):
+    def __init__( self ) -> None:
+        super().__init__( "a file needs a name and a size" )
 
 
-class BadFileNameError(ValueError):
-    def __init__(self) -> None:
-        super().__init__("a file name must be 1-255 bytes")
+class BadFileNameError( ValueError ):
+    def __init__( self ) -> None:
+        super().__init__( "a file name must be 1-255 bytes" )
 
 
-class FileTooLargeError(Exception):
+class FileTooLargeError( Exception ):
     """The message is a code, worded in language.yaml."""
 
-    def __init__(self) -> None:
-        super().__init__("file_too_large")
+    def __init__( self ) -> None:
+        super().__init__( "file_too_large" )
 
 
-class FileQuotaError(Exception):
+class FileQuotaError( Exception ):
     """The message is a code, worded in language.yaml."""
 
-    def __init__(self) -> None:
-        super().__init__("file_quota")
+    def __init__( self ) -> None:
+        super().__init__( "file_quota" )
 
 
-class ChunkSizeError(Exception):
-    def __init__(self) -> None:
-        super().__init__("that piece is the wrong size")
+class ChunkSizeError( Exception ):
+    def __init__( self ) -> None:
+        super().__init__( "that piece is the wrong size" )
 
 
-class FileMissingError(Exception):
+class FileMissingError( Exception ):
     """A record whose bytes are not there."""
 
 
@@ -199,10 +199,10 @@ class File:
     keep: str = ""
 
     @property
-    def deleted(self) -> bool:
+    def deleted( self ) -> bool:
         return self.deleted_at is not None
 
-    def chunk_length(self, index: int) -> int:
+    def chunk_length( self , index: int ) -> int:
         """How many bytes piece index holds."""
         return self.size - index * CHUNK_BYTES if index == self.chunks - 1 else CHUNK_BYTES
 
@@ -215,7 +215,7 @@ class File:
         """Where piece index starts on disk."""
         return index * (CHUNK_BYTES + CHUNK_OVERHEAD) if self.encrypted else index * CHUNK_BYTES
 
-    def bound(self, index: int) -> bytes:
+    def bound( self , index: int ) -> bytes:
         """What a piece is sealed to. Without the count, a file cut off after
         a whole piece would still open."""
         return _bound(self.blob or self.id, index, self.chunks)
@@ -225,7 +225,7 @@ class File:
         bits = _bits(self.have, self.chunks)
         return [index for index in range(self.chunks) if not bits[index >> 3] & (1 << (index & 7))]
 
-    def to_record(self) -> Record:
+    def to_record( self ) -> Record:
         return {
             "id": self.id,
             "user_id": self.user_id,
@@ -255,7 +255,7 @@ class File:
         }
 
     @classmethod
-    def from_record(cls, record: Record) -> "File":
+    def from_record( cls , record: Record ) -> "File":
         return cls(
             id=record["id"],
             user_id=record["user_id"],
@@ -299,12 +299,12 @@ def chunk_count(size: int) -> int:
     return (size + CHUNK_BYTES - 1) // CHUNK_BYTES
 
 
-def upload_path(store: Store, file_id: str) -> Path:
+def upload_path( store: Store , file_id: str ) -> Path:
     """Where an upload still arriving is, beside its scope's database."""
     return store.uploads_dir / file_id
 
 
-def finished_path(store: Store, file_id: str) -> Path:
+def finished_path( store: Store , file_id: str ) -> Path:
     """Where a finished file is, in its scope's storage."""
     return store.files_dir / file_id
 
@@ -337,8 +337,8 @@ def clean_name(name: str) -> str:
     """The last part of whatever path a client sent, without control
     characters. It is only ever shown and offered as a download name: paths on
     disk use the id."""
-    name = name.replace("\\", "/").rsplit("/", 1)[-1]
-    return "".join(character for character in name if unicodedata.category(character) != "Cc" and character != "�").strip()
+    name = name.replace( "\\" , "/" ).rsplit( "/" , 1 )[ -1 ]
+    return "".join( character for character in name if unicodedata.category( character ) != "Cc" and character != "�" ).strip()
 
 
 def clean_folder(folder: str) -> str:
@@ -362,18 +362,18 @@ def _new_key(store: Store) -> str:
 def _used_bytes(transaction: Transaction, user_id: int) -> int:
     """What an account holds against its quota. Uploads still arriving count
     at their full size, or several at once could pass the check together."""
-    records = (record for _, record in transaction.all(BUCKET_FILES))
-    return sum(record["size"] for record in records if record["user_id"] == user_id and record.get("deleted_at") is None)
+    records = ( record for _ , record in transaction.all( BUCKET_FILES ) )
+    return sum( record[ "size" ] for record in records if record[ "user_id" ] == user_id and record.get( "deleted_at" ) is None )
 
 
-def storage_used(store: Store, user_id: int | None = None) -> int:
+def storage_used( store: Store , user_id: int | None = None ) -> int:
     """_used_bytes outside a transaction, for showing it: one account, or every
     account for None."""
-    records = (record for _, record in store.all(BUCKET_FILES))
+    records = ( record for _ , record in store.all( BUCKET_FILES ) )
     return sum(
-        record["size"]
+        record[ "size" ]
         for record in records
-        if (user_id is None or record["user_id"] == user_id) and record.get("deleted_at") is None
+        if ( user_id is None or record[ "user_id" ] == user_id ) and record.get( "deleted_at" ) is None
     )
 
 
@@ -409,7 +409,7 @@ def create_file(
         keep=keep if keep in KEEPS else "",
     )
     with store.transaction() as transaction:
-        if _used_bytes(transaction, user_id) + size > cfg.files.quota_bytes_per_user:
+        if _used_bytes( transaction , user_id ) + size > cfg.files.quota_bytes_per_user:
             raise FileQuotaError()
         transaction.put(BUCKET_FILES, file.id, file.to_record())
     store.uploads_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -422,10 +422,10 @@ def create_file(
     return file
 
 
-def get_file(store: Store, file_id: str) -> File | None:
+def get_file( store: Store , file_id: str ) -> File | None:
     """A file, deleted or not."""
-    record = store.get(BUCKET_FILES, file_id)
-    return None if record is None else File.from_record(record)
+    record = store.get( BUCKET_FILES , file_id )
+    return None if record is None else File.from_record( record )
 
 
 def all_files(store: Store) -> list[File]:
@@ -467,9 +467,9 @@ def write_chunk(store: Store, cfg: Config, file: File, index: int, plain: bytes)
             offset += written
         # Before the record, which is durable as soon as it is written, says
         # the piece is here.
-        os.fsync(descriptor)
+        os.fsync( descriptor )
     finally:
-        os.close(descriptor)
+        os.close( descriptor )
 
     def mutate(record: Record) -> None:
         bits = _bits(record.get("have", ""), record["chunks"])
@@ -484,7 +484,7 @@ def write_chunk(store: Store, cfg: Config, file: File, index: int, plain: bytes)
     return int(record["received"])
 
 
-def finish_file(store: Store, cfg: Config, file: File) -> File:
+def finish_file( store: Store , cfg: Config , file: File ) -> File:
     """Move a complete upload into place and mark it ready. Asked again after a
     crash between the two, it finds the file already moved and goes on."""
     # Both, here rather than at startup: a restore replaces storage/ with
@@ -496,7 +496,7 @@ def finish_file(store: Store, cfg: Config, file: File) -> File:
     try:
         if source.stat().st_size != file.stored_size:
             raise FileMissingError()
-        source.rename(target)
+        source.rename( target )
     except FileNotFoundError:
         if not target.exists() or target.stat().st_size != file.stored_size:
             raise FileMissingError() from None
@@ -506,10 +506,10 @@ def finish_file(store: Store, cfg: Config, file: File) -> File:
         record["have"] = ""
         record["updated_at"] = to_iso(utc_now())
 
-    record = store.update_value(BUCKET_FILES, file.id, mutate)
+    record = store.update_value( BUCKET_FILES , file.id , mutate )
     if record is None:
         raise FileMissingError()
-    return File.from_record(record)
+    return File.from_record( record )
 
 
 def add_output(
@@ -633,51 +633,51 @@ def rename_file(store: Store, file_id: str, name: str, expect: str | None = None
 
     expect, when given, is the name the caller believes is stored, as in
     users.rename_user: RenameConflictError if it is not."""
-    clean = clean_name(name)
-    if not clean or len(clean.encode()) > NAME_MAX:
+    clean = clean_name( name )
+    if not clean or len( clean.encode() ) > NAME_MAX:
         raise BadFileNameError()
     found = False
 
-    def mutate(record: Record) -> None:
+    def mutate( record: Record ) -> None:
         nonlocal found
-        if record.get("deleted_at") is not None or record["state"] != READY:
+        if record.get( "deleted_at" ) is not None or record[ "state" ] != READY:
             return
         found = True
-        if expect is not None and record["name"] != expect:
-            raise users.RenameConflictError(record["name"])
-        record["name"] = clean
+        if expect is not None and record[ "name" ] != expect:
+            raise users.RenameConflictError( record[ "name" ] )
+        record[ "name" ] = clean
 
-    if store.update_value(BUCKET_FILES, file_id, mutate) is None or not found:
+    if store.update_value( BUCKET_FILES , file_id , mutate ) is None or not found:
         return None
     return clean
 
 
-def delete_file(store: Store, file_id: str, actor_id: int) -> bool:
+def delete_file( store: Store , file_id: str , actor_id: int ) -> bool:
     """Mark it, for the usual undo window. The bytes stay until the sweep.
     False when there is none or it is already deleted."""
     found = False
 
-    def mutate(record: Record) -> None:
+    def mutate( record: Record ) -> None:
         nonlocal found
-        found = record.get("deleted_at") is None
-        mark_deleted(record, actor_id)
+        found = record.get( "deleted_at" ) is None
+        mark_deleted( record , actor_id )
 
-    return store.update_value(BUCKET_FILES, file_id, mutate) is not None and found
+    return store.update_value( BUCKET_FILES , file_id , mutate ) is not None and found
 
 
-def restore_file(store: Store, cfg: Config, file_id: str, actor_id: int, actor_is_admin: bool) -> File:
+def restore_file( store: Store , cfg: Config , file_id: str , actor_id: int , actor_is_admin: bool ) -> File:
     """Undo delete_file. Raises a RestoreError when it may not happen. It
     counts against the quota again, so that is checked here the same way as for
     a new upload."""
     with store.transaction() as transaction:
-        record = transaction.get(BUCKET_FILES, file_id)
+        record = transaction.get( BUCKET_FILES , file_id )
         if record is None:
             raise RestoreGoneError()
-        unmark_deleted(record, actor_id, actor_is_admin, users.owner_id_tx(transaction))
-        if _used_bytes(transaction, record["user_id"]) + record["size"] > cfg.files.quota_bytes_per_user:
+        unmark_deleted( record , actor_id , actor_is_admin , users.owner_id_tx( transaction ) )
+        if _used_bytes( transaction , record[ "user_id" ] ) + record[ "size" ] > cfg.files.quota_bytes_per_user:
             raise FileQuotaError()
-        transaction.put(BUCKET_FILES, file_id, record)
-    return File.from_record(record)
+        transaction.put( BUCKET_FILES , file_id , record )
+    return File.from_record( record )
 
 
 class FileReader:
@@ -685,7 +685,7 @@ class FileReader:
     whatever the size. A sealed piece that does not open raises, and nothing
     from it is handed out."""
 
-    def __init__(self, store: Store, file: File) -> None:
+    def __init__( self , store: Store , file: File ) -> None:
         self.file = file
         self.key = _file_key(store, file) if file.encrypted else b""
         try:
@@ -696,7 +696,7 @@ class FileReader:
             self.source.close()
             raise FileMissingError()
 
-    def __iter__(self) -> Iterator[bytes]:
+    def __iter__( self ) -> Iterator[ bytes ]:
         """Closes the file when it ends, however it ends."""
         try:
             if not self.file.encrypted:
@@ -709,11 +709,11 @@ class FileReader:
         finally:
             self.source.close()
 
-    def close(self) -> None:
+    def close( self ) -> None:
         self.source.close()
 
 
-def sweep_files(store: Store, cfg: Config) -> tuple[int, int]:
+def sweep_files( store: Store , cfg: Config ) -> tuple[ int , int ]:
     """The cleanup job's work. A deleted file past its undo window, an upload
     nobody has touched for files.abandoned_upload_hours and a file whose account
     has gone lose their record and then their bytes, so a crash between the two
@@ -731,7 +731,7 @@ def sweep_files(store: Store, cfg: Config) -> tuple[int, int]:
             return True
         return False
 
-    removed = store.delete_where(BUCKET_FILES, gone)
+    removed = store.delete_where( BUCKET_FILES , gone )
     for file_id in doomed:
         upload_path(store, file_id).unlink(missing_ok=True)
         finished_path(store, file_id).unlink(missing_ok=True)
@@ -754,7 +754,7 @@ def _remove_strays(store: Store) -> int:
     candidates: list[Path] = []
     for directory in (store.uploads_dir, store.files_dir):
         if directory.is_dir():
-            candidates += [path for path in directory.iterdir() if path.is_file() and not path.is_symlink() and path.stat().st_mtime < old]
+            candidates += [ path for path in directory.iterdir() if path.is_file() and not path.is_symlink() and path.stat().st_mtime < old ]
     if not candidates:
         return count
     # A record that shares a blob has no bytes of its own any more.
@@ -1151,7 +1151,7 @@ class UploadLocks:
     while a piece is being written. It lives in the process, like the rate
     limiter, because this template is one process."""
 
-    def __init__(self) -> None:
+    def __init__( self ) -> None:
         self._lock = threading.Lock()
         self._held: set[tuple[str, int]] = set()
 

@@ -4,6 +4,14 @@
   "endpoint": "/mcp",
   "http_only": [
     {
+      "reason": "A setting on the Settings screen, kept out of MCP with the other retention routes so a client does not change how long the account's files are kept.",
+      "route": "GET /api/account/retention"
+    },
+    {
+      "reason": "An admin's policy over everyone's files, kept out of MCP: a client acts on its own account's files.",
+      "route": "GET /api/admin/retention"
+    },
+    {
       "reason": "Manages API keys, which no MCP tool does.",
       "route": "GET /api/admin/users/{user_id}/keys"
     },
@@ -18,6 +26,10 @@
     {
       "reason": "File bytes: MCP messages are JSON, and clients cap their size. chains_download_url gives each chain's.",
       "route": "GET /api/chains/download"
+    },
+    {
+      "reason": "File bytes, inline for a browser's PDF viewer: MCP messages are JSON, and clients cap their size. files_download_url gives a file's.",
+      "route": "GET /api/files/{file_id}/view"
     },
     {
       "reason": "The MCP reference itself; tools/list gives the same list.",
@@ -40,12 +52,44 @@
       "route": "GET /api/runs/stream"
     },
     {
+      "reason": "A choice about the browser's own screens (what a PDF link does there); an MCP client clicks no links.",
+      "route": "POST /api/account/pdf-links"
+    },
+    {
+      "reason": "A setting on the Settings screen, kept out of MCP so a client does not change how long the account's files are kept.",
+      "route": "POST /api/account/retention"
+    },
+    {
+      "reason": "A choice about the browser's own screens (whether a tool runs in this browser); an MCP client's runs are always on the server.",
+      "route": "POST /api/account/tool-modes"
+    },
+    {
       "reason": "Manages API keys, which no MCP tool does.",
       "route": "POST /api/admin/keys/{key_id}/revoke"
     },
     {
+      "reason": "An admin's policy over everyone's files, kept out of MCP: a client acts on its own account's files.",
+      "route": "POST /api/admin/retention"
+    },
+    {
+      "reason": "a transfer bundle is a binary stream",
+      "route": "POST /api/admin/users/{user_id}/export"
+    },
+    {
+      "reason": "a transfer bundle is a binary stream",
+      "route": "POST /api/admin/users/{user_id}/import"
+    },
+    {
       "reason": "Makes an API key, which no MCP tool does.",
       "route": "POST /api/admin/users/{user_id}/keys"
+    },
+    {
+      "reason": "Part of the browser's upload, which skips sending a file the server already has; an MCP client uploads with files_start_upload.",
+      "route": "POST /api/claims"
+    },
+    {
+      "reason": "Part of the browser's upload, which skips sending a file the server already has; an MCP client uploads with files_start_upload.",
+      "route": "POST /api/claims/{claim_id}"
     },
     {
       "reason": "File bytes: MCP messages are JSON, and clients cap their size.",
@@ -78,6 +122,10 @@
     {
       "reason": "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
       "route": "POST /api/owner/instances/{iid}/rename"
+    },
+    {
+      "reason": "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
+      "route": "POST /api/owner/instances/{iid}/users/{user_id}/move"
     },
     {
       "reason": "ProjectPortal's own call: a way in as the owner is never an agent's tool.",
@@ -647,6 +695,10 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "moved": {
+            "description": "true once the account moved to another instance and the import there answered: each kind of record then removes here what the move took along (AUTH-89).",
+            "type": "boolean"
+          },
           "user_id": {
             "description": "The account's id, from GET /api/admin/users (admin_list_users over MCP).",
             "minimum": 1,
@@ -679,6 +731,10 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "moved": {
+                  "description": "true once the account moved to another instance and the import there answered: each kind of record then removes here what the move took along (AUTH-89).",
+                  "type": "boolean"
+                },
                 "user_id": {
                   "description": "The account's id, from GET /api/admin/users (admin_list_users over MCP).",
                   "minimum": 1,
@@ -697,7 +753,12 @@
           "shared": {
             "additionalProperties": false,
             "description": "Fields every item gets, unless the item sets its own.",
-            "properties": {},
+            "properties": {
+              "moved": {
+                "description": "true once the account moved to another instance and the import there answered: each kind of record then removes here what the move took along (AUTH-89).",
+                "type": "boolean"
+              }
+            },
             "type": "object"
           }
         },

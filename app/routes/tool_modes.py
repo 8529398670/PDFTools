@@ -27,6 +27,7 @@ class SetMyToolModesReply(Reply):
 
 @route(
     "POST /api/account/tool-modes", summary="Choose where your tools run",
+    mcp_http="A choice about the browser's own screens (whether a tool runs in this browser); an MCP client's runs are always on the server.",
     tag="Account",
     description='Replace where your tools run: "*" is your default and a tool id an override for that tool, '
     'each auto (this device when it is up to it, else the server), device (in the browser, nothing uploaded) '

@@ -8,6 +8,8 @@ override for that tool alone. A missing "*" is auto, and a tool with no entry
 follows the default, so only choices someone made are stored."""
 from __future__ import annotations
 
+from typing import Any
+
 from app.actions import TOOL_IDS
 from app.core.db import BUCKET_USERS, Record, Store
 
@@ -51,6 +53,7 @@ def set_tool_modes(store: Store, user_id: int, modes: dict[str, str]) -> bool:
 # Copying an account (app/models/user_data.py): the source's choices, only
 # when the target has made none of its own. A setting, so never mirrored.
 from app.core.db import Transaction  # noqa: E402
+from app.models.transfer import BadBundleError  # noqa: E402
 from app.models.user_data import SETTINGS_NOT_MIRRORED, CopyOptions, IDMap, PartReport, register_user_data  # noqa: E402
 from app.models.users import User  # noqa: E402
 
@@ -71,4 +74,35 @@ def copy_tool_modes(tx: Transaction, from_user: User, to_user: User, ids: IDMap,
     return report
 
 
-register_user_data("tool_modes", copy_tool_modes, not_mirrored=SETTINGS_NOT_MIRRORED)
+def export_tool_modes(tx: Transaction, user: User, out: Any) -> None:
+    """One line, {tool_modes}, when the account made any choice."""
+    chosen = (tx.get(BUCKET_USERS, user.id) or {}).get("tool_modes") or {}
+    if chosen:
+        out.write({"tool_modes": dict(chosen)})
+
+
+def import_tool_modes(tx: Transaction, user: User, reader: Any, ids: IDMap, options: CopyOptions) -> PartReport:
+    """export_tool_modes' line given to the account, only when it has made no
+    choice of its own, as copy_tool_modes does. Counted by choice."""
+    report = PartReport()
+    for line in reader:
+        try:
+            modes = check(line.get("tool_modes"))
+        except ToolModesError as fault:
+            raise BadBundleError(f"tool_modes: {fault}") from None
+        if not modes:
+            raise BadBundleError("tool_modes: no choices")
+        record = tx.get(BUCKET_USERS, user.id)
+        if record.get("tool_modes"):
+            report.skipped += len(modes)
+            continue
+        record["tool_modes"] = modes
+        tx.put(BUCKET_USERS, user.id, record)
+        report.copied += len(modes)
+    return report
+
+
+# No left: the choices are a field of the account's record, which the delete removes.
+register_user_data(
+    "tool_modes", copy_tool_modes, export=export_tool_modes, import_=import_tool_modes, not_mirrored=SETTINGS_NOT_MIRRORED
+)

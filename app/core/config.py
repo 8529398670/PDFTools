@@ -30,14 +30,14 @@ import ipaddress
 import os
 import re
 from urllib.parse import urlsplit
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass , field , fields , replace
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from app.core import brand
-from app.core.layout import PINNED, in_container
+from app.core.layout import PINNED , in_container
 
 # APP_SLUG names the application on disk. It is what turns into
 # ~/.config/<slug>/, so it is deliberately the lowercase, filesystem-safe form
@@ -90,7 +90,7 @@ SECRET_FILE_NAME = "secret.key"
 BACKUP_FILE_NAME = "config.yaml.bak"
 
 # The folder holding app/ -- the project root in a checkout, /app in the image.
-CODE_ROOT = Path(__file__).resolve().parent.parent.parent
+CODE_ROOT = Path( __file__ ).resolve().parent.parent.parent
 DEFAULTS_PATH = CODE_ROOT / CONFIG_DIR_NAME / "defaults.yaml"
 # What turns defaults.yaml into config.example.yaml: a note on how to copy it
 # into place. See example_file_content.
@@ -100,20 +100,20 @@ EXAMPLE_HEADER_PATH = CODE_ROOT / CONFIG_DIR_NAME / "example_header.yaml"
 EXAMPLE_FILE_NAME = "config.example.yaml"
 
 
-class ConfigError(Exception):
+class ConfigError( Exception ):
     """config.yaml is missing, malformed, or holds a value that would fail
     later in a confusing way. The message is meant to be shown as-is."""
 
 
-class ValidationError(ConfigError):
+class ValidationError( ConfigError ):
     """Everything wrong with a config.yaml at once. Each problem starts with
     the key it is about ("server.port must be ..."), which is how the
     Settings screen puts it under the right field."""
 
-    def __init__(self, problems: list[str], label: str = "") -> None:
-        self.problems = list(problems)
-        text = "; ".join(self.problems)
-        super().__init__(f"{label}: {text}" if label else text)
+    def __init__( self , problems: list[ str ] , label: str = "" ) -> None:
+        self.problems = list( problems )
+        text = "; ".join( self.problems )
+        super().__init__( f"{label}: {text}" if label else text )
 
 
 # ---------------------------------------------------------------------------
@@ -150,7 +150,7 @@ class ServerSection:
     secure_cookies: bool
     cookie_name: str
     trust_proxy: bool
-    trusted_proxies: list[str]
+    trusted_proxies: list[ str ]
     proxy_header: str
     body_limit_bytes: int
     rate_limit_max: int
@@ -176,6 +176,7 @@ class AuthSection:
     multi_use_login_token_ttl_seconds: int
     api_keys: bool
     api_key_ttl_seconds: int
+    portal: bool
     two_factor: bool
     invite_links: bool
 
@@ -237,6 +238,11 @@ class FilesSection:
 
 
 @dataclass
+class TransferSection:
+    max_bytes: int
+
+
+@dataclass
 class File:
     app: AppSection
     server: ServerSection
@@ -244,21 +250,23 @@ class File:
     logs: LogsSection
     instances: InstancesSection
     files: FilesSection
+    transfer: TransferSection
     docker: DockerSection
 
 
 # Fields that may be absent from defaults.yaml: kept only so an older
 # config.yaml still decodes.
-DEPRECATED = {"server": {"secret_key"}}
+DEPRECATED = { "server": { "secret_key" } }
 
-SECTIONS: dict[str, type] = {
-    "app": AppSection,
-    "server": ServerSection,
-    "auth": AuthSection,
-    "logs": LogsSection,
-    "instances": InstancesSection,
-    "files": FilesSection,
-    "docker": DockerSection,
+SECTIONS: dict[ str , type ] = {
+    "app": AppSection ,
+    "server": ServerSection ,
+    "auth": AuthSection ,
+    "logs": LogsSection ,
+    "instances": InstancesSection ,
+    "files": FilesSection ,
+    "transfer": TransferSection ,
+    "docker": DockerSection ,
 }
 
 
@@ -267,14 +275,14 @@ SECTIONS: dict[str, type] = {
 # ---------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
+@dataclass( frozen=True )
 class LogsConfig:
     """config.yaml's logs section, resolved: sizes in bytes, and the directory
     the day files go in (<app_dir>/logs, created 0700 by load). See
     app/core/logs.py."""
 
     enabled: bool = True
-    dir: Path = Path(LOGS_DIR_NAME)
+    dir: Path = Path( LOGS_DIR_NAME )
     retention_days: int = 30
     max_total_bytes: int = 500 * 1024 * 1024
     max_file_bytes: int = 50 * 1024 * 1024
@@ -284,7 +292,7 @@ class LogsConfig:
     echo: bool = True
 
 
-@dataclass(frozen=True)
+@dataclass( frozen=True )
 class FilesConfig:
     """config.yaml's files section, resolved. dir holds finished files, and
     uploads_dir the ones still arriving."""
@@ -306,7 +314,7 @@ class FilesConfig:
     work_dir: Path = Path("work")
 
 
-@dataclass(frozen=True)
+@dataclass( frozen=True )
 class InstancesConfig:
     """config.yaml's instances section, resolved. Zero in a default_* limit
     means no limit. See app/core/instances.py."""
@@ -319,17 +327,17 @@ class InstancesConfig:
     default_requests_per_minute: int = 0
 
 
-@dataclass(frozen=True)
+@dataclass( frozen=True )
 class BackupsConfig:
     """config.yaml's backups section, resolved. dir is where every backup
     goes unless `manage backup --out` says otherwise (<app_dir>/backups,
     created 0700 the first time something is written there). See
     app/core/backup.py."""
 
-    dir: Path = Path(BACKUPS_DIR_NAME)
+    dir: Path = Path( BACKUPS_DIR_NAME )
 
 
-@dataclass(frozen=True)
+@dataclass( frozen=True )
 class Config:
     """config.yaml after resolution: paths made absolute, container overrides
     applied. The rest of the app reads this, never File, so a change to the
@@ -397,6 +405,10 @@ class Config:
     # authenticating too -- the rows stay, so switching it back on restores
     # them.
     api_keys_enabled: bool
+    # auth.portal as written: whether ProjectPortal's service accounts, their
+    # keys and the portal's routes are believed. Read portal_on, which is also
+    # off while api_keys_enabled is.
+    portal_enabled: bool
     # How long a new key lasts when the request does not say. Bounded so a
     # forgotten key eventually stops being a live credential.
     api_key_ttl_seconds: int
@@ -409,7 +421,7 @@ class Config:
 
     # Encrypts session cookie payloads and, when encrypt_at_rest is on, every
     # record written to the database. Losing it means losing the data.
-    secret_key: str = field(repr=False)
+    secret_key: str = field( repr=False )
     encrypt_at_rest: bool = True
 
     rate_limit_max: int = 120
@@ -425,7 +437,7 @@ class Config:
     # directly name its own IP and walk past the rate limiter, so validate()
     # refuses one without the other.
     trust_proxy: bool = True
-    trusted_proxies: tuple[str, ...] = ("172.17.0.1", "127.0.0.1", "::1")
+    trusted_proxies: tuple[ str , ... ] = ( "172.17.0.1" , "127.0.0.1" , "::1" )
     proxy_header: str = "CF-Connecting-IP"
 
     # server.maintenance: see app/core/maintenance.py.
@@ -454,19 +466,22 @@ class Config:
 
 
     # The activity log's settings; see app/core/logs.py.
-    logs: LogsConfig = field(default_factory=LogsConfig)
+    logs: LogsConfig = field( default_factory=LogsConfig )
 
     # The scheduled backup's settings; see app/core/backup.py.
-    backups: BackupsConfig = field(default_factory=BackupsConfig)
+    backups: BackupsConfig = field( default_factory=BackupsConfig )
     # config.yaml's instances section, resolved; see app/core/instances.py.
-    instances: InstancesConfig = field(default_factory=InstancesConfig)
-    files: FilesConfig = field(default_factory=FilesConfig)
+    instances: InstancesConfig = field( default_factory=InstancesConfig )
+    files: FilesConfig = field( default_factory=FilesConfig )
+    # transfer.max_bytes: the largest account transfer bundle an import reads,
+    # as sent and unpacked (app/models/transfer.py).
+    transfer_max_bytes: int = 2147483648
 
     # secret.key, beside config_file: the one file besides the app directory
     # that a backup must include. secret_created is true when this run
     # generated the key, secret_migrated when it moved server.secret_key out
     # of config.yaml into it. The startup log says so either way.
-    secret_file: Path = Path(SECRET_FILE_NAME)
+    secret_file: Path = Path( SECRET_FILE_NAME )
     secret_created: bool = False
     secret_migrated: bool = False
 
@@ -478,11 +493,11 @@ class Config:
     rotation_pending: bool = False
 
     # What this was built from, for config_live.Holder.
-    file: Any = field(default=None, repr=False, compare=False)
-    raw: str = field(default="", repr=False, compare=False)
+    file: Any = field( default=None , repr=False , compare=False )
+    raw: str = field( default="" , repr=False , compare=False )
 
     @property
-    def session_cookie_name(self) -> str:
+    def session_cookie_name( self ) -> str:
         """The session cookie's name: server.cookie_name, with the __Host-
         prefix whenever cookies are Secure. A browser only accepts a __Host-
         cookie that is Secure, has Path=/ and names no Domain, so a page on a
@@ -491,10 +506,16 @@ class Config:
         return f"__Host-{self.cookie_name}" if self.secure_cookies else self.cookie_name
 
     @property
-    def listen_address(self) -> str:
+    def portal_on( self ) -> bool:
+        """Whether ProjectPortal is let in: auth.portal, and auth.api_keys,
+        since the portal reaches the app only through a key."""
+        return self.api_keys_enabled and self.portal_enabled
+
+    @property
+    def listen_address( self ) -> str:
         return f"{self.host}:{self.port}"
 
-    def live_reloads(self, version: str) -> bool:
+    def live_reloads( self , version: str ) -> bool:
         """Whether open pages are told about frontend changes, for a build
         stamped version. auto means a build being worked on: unstamped.
         Values are not on/off because YAML reads those as true/false."""
@@ -517,16 +538,16 @@ def default_app_dir() -> Path:
     layout designed for larger, more separable applications."""
     try:
         home = Path.home()
-    except (RuntimeError, KeyError):
+    except ( RuntimeError , KeyError ):
         home = None
-    if home is not None and str(home) not in ("", "/"):
+    if home is not None and str( home ) not in ( "" , "/" ):
         return home / ".config" / APP_SLUG
     # No usable home directory (some minimal environments). Fall back to the
     # working directory rather than failing to start.
-    return Path(".") / f"{APP_SLUG}-data"
+    return Path( "." ) / f"{APP_SLUG}-data"
 
 
-def locate() -> tuple[Path, bool]:
+def locate() -> tuple[ Path , bool ]:
     """Find the config.yaml in use: the pinned path inside the container
     image, otherwise ./config/config.yaml, otherwise the one in the default
     app directory. When none exists, the path is where one would be created.
@@ -535,16 +556,16 @@ def locate() -> tuple[Path, bool]:
     is also where the scripts read it. Run from anywhere else, the app falls
     through to ~/.config/<slug>/ and finds the same file every time."""
     if PINNED.config_file:
-        path = Path(PINNED.config_file)
-        return path, path.is_file()
-    local = (Path(CONFIG_DIR_NAME) / CONFIG_FILE_NAME).absolute()
+        path = Path( PINNED.config_file )
+        return path , path.is_file()
+    local = ( Path( CONFIG_DIR_NAME ) / CONFIG_FILE_NAME ).absolute()
     if local.is_file():
-        return local, True
-    path = (default_app_dir() / CONFIG_FILE_NAME).absolute()
-    return path, path.is_file()
+        return local , True
+    path = ( default_app_dir() / CONFIG_FILE_NAME ).absolute()
+    return path , path.is_file()
 
 
-def project_dir_for(config_path: Path) -> Path:
+def project_dir_for( config_path: Path ) -> Path:
     """The directory relative paths in config.yaml resolve against. In a
     checkout (and in the container image, /app) config.yaml sits in config/,
     and paths like ./static and ./data mean the project folder around it, so
@@ -554,13 +575,13 @@ def project_dir_for(config_path: Path) -> Path:
     return folder.parent if folder.name == CONFIG_DIR_NAME else folder
 
 
-def resolve_path(base: Path, value: str) -> str:
+def resolve_path( base: Path , value: str ) -> str:
     """Make a config path absolute against the project directory
     (project_dir_for), so the same file means the same thing whatever
     directory the process was started from."""
-    if value == "" or os.path.isabs(value):
+    if value == "" or os.path.isabs( value ):
         return value
-    return str(base / value)
+    return str( base / value )
 
 
 # ---------------------------------------------------------------------------
@@ -573,229 +594,234 @@ _NULL_TAG = "tag:yaml.org,2002:null"
 _constructor = yaml.constructor.SafeConstructor()
 
 
-def _scalar(node: yaml.Node, wanted: type, key: str, label: str) -> Any:
+def _scalar( node: yaml.Node , wanted: type , key: str , label: str ) -> Any:
     line = node.start_mark.line + 1
     where = f"{label}: line {line}: {key}"
-    if not isinstance(node, yaml.ScalarNode):
-        raise ConfigError(f"{where} must be a single value, not a list or mapping")
+    if not isinstance( node , yaml.ScalarNode ):
+        raise ConfigError( f"{where} must be a single value, not a list or mapping" )
     if wanted is str:
-        # Any scalar is accepted as text -- `cpus: 1` means "1" -- and an empty
-        # value means an empty string, which is what `app_dir:` reads as.
-        return "" if node.tag == _NULL_TAG else str(node.value)
-    if node.tag == _NULL_TAG:
-        raise ConfigError(f"{where} has no value (delete the line to use the default)")
+        # Any scalar is accepted as text -- `cpus: 1` means "1" -- and an
+        # empty list item (`- `) means an empty string. A key with no value
+        # never gets here: decode_strict leaves it to its default.
+        return "" if node.tag == _NULL_TAG else str( node.value )
     if wanted is bool:
         if node.tag != _BOOL_TAG:
-            raise ConfigError(f"{where} must be true or false, got {node.value!r}")
-        return _constructor.construct_yaml_bool(node)
+            raise ConfigError( f"{where} must be true or false, got {node.value!r}" )
+        return _constructor.construct_yaml_bool( node )
     if wanted is int:
         if node.tag != _INT_TAG:
-            raise ConfigError(f"{where} must be a whole number, got {node.value!r}")
-        return _constructor.construct_yaml_int(node)
-    raise ConfigError(f"{where} has an unsupported type")  # pragma: no cover
+            raise ConfigError( f"{where} must be a whole number, got {node.value!r}" )
+        return _constructor.construct_yaml_int( node )
+    raise ConfigError( f"{where} has an unsupported type" )  # pragma: no cover
 
 
-def _string_list(node: yaml.Node, key: str, label: str) -> list[str]:
+def _string_list( node: yaml.Node , key: str , label: str ) -> list[ str ]:
     """A YAML list of plain values, each read as text."""
-    if isinstance(node, yaml.ScalarNode) and node.tag == _NULL_TAG:
+    if isinstance( node , yaml.ScalarNode ) and node.tag == _NULL_TAG:
         return []
-    if not isinstance(node, yaml.SequenceNode):
-        raise ConfigError(f"{label}: line {node.start_mark.line + 1}: {key} must be a list, like [127.0.0.1]")
-    return [_scalar(item, str, key, label) for item in node.value]
+    if not isinstance( node , yaml.SequenceNode ):
+        raise ConfigError( f"{label}: line {node.start_mark.line + 1}: {key} must be a list, like [127.0.0.1]" )
+    return [ _scalar( item , str , key , label ) for item in node.value ]
 
 
-def _mapping_pairs(node: yaml.Node, path: str, label: str) -> list[tuple[str, int, yaml.Node]]:
+def _mapping_pairs( node: yaml.Node , path: str , label: str ) -> list[ tuple[ str , int , yaml.Node ] ]:
     """The key/value pairs of a mapping node, refusing duplicate keys -- a
     YAML parser keeps the last one silently, which is another way for a
     setting to quietly not be the one you wrote."""
     line = node.start_mark.line + 1
-    if not isinstance(node, yaml.MappingNode):
-        raise ConfigError(f"{label}: line {line}: {path or 'the file'} must be a mapping of keys to values")
-    seen: set[str] = set()
+    if not isinstance( node , yaml.MappingNode ):
+        raise ConfigError( f"{label}: line {line}: {path or 'the file'} must be a mapping of keys to values" )
+    seen: set[ str ] = set()
     pairs = []
-    for key_node, value_node in node.value:
-        key = str(key_node.value)
+    for key_node , value_node in node.value:
+        key = str( key_node.value )
         dotted = f"{path}.{key}" if path else key
         if key in seen:
-            raise ConfigError(f"{label}: line {key_node.start_mark.line + 1}: {dotted} appears twice")
-        seen.add(key)
-        pairs.append((key, key_node.start_mark.line + 1, value_node))
+            raise ConfigError( f"{label}: line {key_node.start_mark.line + 1}: {dotted} appears twice" )
+        seen.add( key )
+        pairs.append( ( key , key_node.start_mark.line + 1 , value_node ) )
     return pairs
 
 
-def decode_strict(raw: str, label: str) -> dict[str, dict[str, Any]]:
+def decode_strict( raw: str , label: str ) -> dict[ str , dict[ str , Any ] ]:
     """Decode a config.yaml into {section: {key: value}}, holding every key
     to the schema. An empty file is a valid file that sets nothing."""
     try:
-        root = yaml.compose(raw, Loader=yaml.SafeLoader)
+        root = yaml.compose( raw , Loader=yaml.SafeLoader )
     except yaml.YAMLError as error:
-        raise ConfigError(f"{label}: {error}") from None
-    result: dict[str, dict[str, Any]] = {}
-    if root is None or (isinstance(root, yaml.ScalarNode) and root.tag == _NULL_TAG):
+        raise ConfigError( f"{label}: {error}" ) from None
+    result: dict[ str , dict[ str , Any ] ] = {}
+    if root is None or ( isinstance( root , yaml.ScalarNode ) and root.tag == _NULL_TAG ):
         return result
-    for section_name, section_line, section_node in _mapping_pairs(root, "", label):
-        schema = SECTIONS.get(section_name)
+    for section_name , section_line , section_node in _mapping_pairs( root , "" , label ):
+        schema = SECTIONS.get( section_name )
         if schema is None:
-            known = ", ".join(SECTIONS)
-            raise ConfigError(f"{label}: line {section_line}: unknown section {section_name!r} (known: {known})")
-        values: dict[str, Any] = {}
-        result[section_name] = values
-        if isinstance(section_node, yaml.ScalarNode) and section_node.tag == _NULL_TAG:
+            known = ", ".join( SECTIONS )
+            raise ConfigError( f"{label}: line {section_line}: unknown section {section_name!r} (known: {known})" )
+        values: dict[ str , Any ] = {}
+        result[ section_name ] = values
+        if isinstance( section_node , yaml.ScalarNode ) and section_node.tag == _NULL_TAG:
             continue
-        types = {f.name: f.type for f in fields(schema)}
-        for key, key_line, value_node in _mapping_pairs(section_node, section_name, label):
+        types = { f.name: f.type for f in fields( schema ) }
+        for key , key_line , value_node in _mapping_pairs( section_node , section_name , label ):
             dotted = f"{section_name}.{key}"
             if key not in types:
-                raise ConfigError(f"{label}: line {key_line}: unknown key {dotted}")
-            if types[key] == "list[str]":
-                values[key] = _string_list(value_node, dotted, label)
+                raise ConfigError( f"{label}: line {key_line}: unknown key {dotted}" )
+            if types[ key ] == "list[str]":
+                values[ key ] = _string_list( value_node , dotted , label )
                 continue
-            wanted = {"str": str, "int": int, "bool": bool}[types[key]]
-            values[key] = _scalar(value_node, wanted, dotted, label)
+            if isinstance( value_node , yaml.ScalarNode ) and value_node.tag == _NULL_TAG:
+                # A key written with no value (`port:`) is read as if the line
+                # were not there, so it keeps its default, as in Go, where the
+                # file is decoded on top of the defaults. A list is different:
+                # `trusted_proxies:` means an empty list, in both.
+                continue
+            wanted = { "str": str , "int": int , "bool": bool }[ types[ key ] ]
+            values[ key ] = _scalar( value_node , wanted , dotted , label )
     return result
 
 
-def _build(values: dict[str, dict[str, Any]]) -> File:
+def _build( values: dict[ str , dict[ str , Any ] ] ) -> File:
     sections = {}
-    for name, schema in SECTIONS.items():
-        given = values.get(name, {})
-        missing = [f.name for f in fields(schema) if f.name not in given and f.name not in DEPRECATED.get(name, set())]
+    for name , schema in SECTIONS.items():
+        given = values.get( name , {} )
+        missing = [ f.name for f in fields( schema ) if f.name not in given and f.name not in DEPRECATED.get( name , set() ) ]
         if missing:
-            raise ConfigError(f"defaults.yaml is missing {', '.join(f'{name}.{key}' for key in missing)}")
-        sections[name] = schema(**given)
-    return File(**sections)
+            raise ConfigError( f"defaults.yaml is missing {', '.join(f'{name}.{key}' for key in missing)}" )
+        sections[ name ] = schema( **given )
+    return File( **sections )
 
 
 def defaults() -> File:
     """defaults.yaml on its own: the configuration a missing key falls back
     to."""
     try:
-        return _build(decode_strict(DEFAULTS_PATH.read_text(encoding="utf-8"), "defaults.yaml"))
+        return _build( decode_strict( DEFAULTS_PATH.read_text( encoding="utf-8" ) , "defaults.yaml" ) )
     except ConfigError as error:
-        raise ConfigError(f"the shipped defaults.yaml is invalid: {error}") from None
+        raise ConfigError( f"the shipped defaults.yaml is invalid: {error}" ) from None
 
 
-def decode_over_defaults(raw: str, label: str) -> File:
+def decode_over_defaults( raw: str , label: str ) -> File:
     """parse() without validate(): the file's values over the defaults,
     strictly decoded. The secret-key migration uses it because moving the key
     must not depend on every other setting being right."""
-    merged = decode_strict(DEFAULTS_PATH.read_text(encoding="utf-8"), "defaults.yaml")
-    for section, values in decode_strict(raw, label).items():
-        merged.setdefault(section, {}).update(values)
-    return _build(merged)
+    merged = decode_strict( DEFAULTS_PATH.read_text( encoding="utf-8" ) , "defaults.yaml" )
+    for section , values in decode_strict( raw , label ).items():
+        merged.setdefault( section , {} ).update( values )
+    return _build( merged )
 
 
-def parse(raw: str, label: str) -> File:
+def parse( raw: str , label: str ) -> File:
     """Decode a config.yaml over the defaults and validate the result."""
-    file = decode_over_defaults(raw, label)
-    problems = validate(file)
+    file = decode_over_defaults( raw , label )
+    problems = validate( file )
     if problems:
-        raise ValidationError(problems, label)
+        raise ValidationError( problems , label )
     return file
 
 
-def read_file(path: Path) -> File:
+def read_file( path: Path ) -> File:
     """Read and validate one config.yaml without touching anything else on
     disk."""
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = path.read_text( encoding="utf-8" )
     except OSError as error:
-        raise ConfigError(f"could not read {path}: {error.strerror}") from None
-    return parse(raw, str(path))
+        raise ConfigError( f"could not read {path}: {error.strerror}" ) from None
+    return parse( raw , str( path ) )
 
 
-def current() -> tuple[File, Path, bool]:
+def current() -> tuple[ File , Path , bool ]:
     """The file the server would use, or the defaults when there is no file
     yet. It never writes anything, which is what the shell-facing commands
     and the healthcheck need."""
-    path, exists = locate()
+    path , exists = locate()
     if exists:
-        return read_file(path), path, True
-    return defaults(), path, False
+        return read_file( path ) , path , True
+    return defaults() , path , False
 
 
 # ---------------------------------------------------------------------------
 # validation
 # ---------------------------------------------------------------------------
 
-_IMAGE = re.compile(r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$")
-_CONTAINER = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$")
-_RESTART = re.compile(r"^(no|always|unless-stopped|on-failure(:[0-9]+)?)$")
-_SIZE = re.compile(r"^[0-9]+[bkmgBKMG]?$")
-_CPUS = re.compile(r"^[0-9]+(\.[0-9]+)?$")
-_SECRET = re.compile(r"^[0-9a-fA-F]{64}$")
+_IMAGE = re.compile( r"^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$" )
+_CONTAINER = re.compile( r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$" )
+_RESTART = re.compile( r"^(no|always|unless-stopped|on-failure(:[0-9]+)?)$" )
+_SIZE = re.compile( r"^[0-9]+[bkmgBKMG]?$" )
+_CPUS = re.compile( r"^[0-9]+(\.[0-9]+)?$" )
+_SECRET = re.compile( r"^[0-9a-fA-F]{64}$" )
 # The whole of an accepted server.public_url: a plain hostname or IP (IPv6 in
 # brackets), an optional port, an optional trailing /. Nothing else, because
 # scripts\run.bat and login.bat print the URL, and cmd would run what follows
 # a & | < > ^ % or ".
-_ORIGIN = re.compile(r"^(?i:https?)://([A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?/?$")
+_ORIGIN = re.compile( r"^(?i:https?)://([A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?/?$" )
 
 
-def _valid_repo(value: str) -> bool:
+def _valid_repo( value: str ) -> bool:
     if value == "":
         return True
     try:
-        parts = urlsplit(value)
+        parts = urlsplit( value )
     except ValueError:
         return False
     return (
         parts.scheme == "https"
-        and bool(parts.hostname)
+        and bool( parts.hostname )
         and not parts.query
         and not parts.fragment
         and parts.username is None
-        and not any(c in value for c in ' \n\r\t"<>')
+        and not any( c in value for c in ' \n\r\t"<>' )
     )
 
 
-def clean_repo(value: str) -> str:
+def clean_repo( value: str ) -> str:
     """app.repo as links are built from it: no trailing / or .git."""
-    value = value.strip().rstrip("/")
-    return value[: -len(".git")] if value.endswith(".git") else value
+    value = value.strip().rstrip( "/" )
+    return value[ : -len( ".git" ) ] if value.endswith( ".git" ) else value
 
 
-def repo_file(cfg: "Config", path: str) -> str:
+def repo_file( cfg: "Config" , path: str ) -> str:
     """The address of one file in app.repo, on its default branch (GitHub and
     GitLab both read HEAD as that), or "" when there is no repo."""
     if not cfg.repo:
         return ""
-    return cfg.repo + "/blob/HEAD/" + path.lstrip("/")
+    return cfg.repo + "/blob/HEAD/" + path.lstrip( "/" )
 
 
-def _valid_public_url(value: str) -> bool:
+def _valid_public_url( value: str ) -> bool:
     if value == "":
         return True
     try:
-        parts = urlsplit(value)
+        parts = urlsplit( value )
     except ValueError:
         return False
     return (
-        parts.scheme in ("http", "https")
-        and bool(parts.hostname)
-        and parts.path in ("", "/")
+        parts.scheme in ( "http" , "https" )
+        and bool( parts.hostname )
+        and parts.path in ( "" , "/" )
         and not parts.query
         and not parts.fragment
         and parts.username is None
-        and _ORIGIN.fullmatch(value) is not None
+        and _ORIGIN.fullmatch( value ) is not None
     )
 
 
-def _valid_ip(value: str) -> bool:
+def _valid_ip( value: str ) -> bool:
     try:
-        ipaddress.ip_address(value)
+        ipaddress.ip_address( value )
     except ValueError:
         return False
     return True
 
 
-def _proxy_network(value: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:
+def _proxy_network( value: str ) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:
     try:
-        return ipaddress.ip_network(value.strip(), strict=False)
+        return ipaddress.ip_network( value.strip() , strict=False )
     except ValueError:
         return None
 
 
-def _narrow_enough_proxy(network: ipaddress.IPv4Network | ipaddress.IPv6Network) -> bool:
+def _narrow_enough_proxy( network: ipaddress.IPv4Network | ipaddress.IPv6Network ) -> bool:
     """A trusted range no wider than /8 for IPv4 or /16 for IPv6 (an IPv4
     range written as IPv6, ::ffff:a.b.c.d/n, counts as IPv4). Refusing only
     /0 missed 0.0.0.0/1 with 128.0.0.0/1, which trusts every address just the
@@ -807,81 +833,81 @@ def _narrow_enough_proxy(network: ipaddress.IPv4Network | ipaddress.IPv6Network)
     return network.prefixlen >= 16
 
 
-def trusted_proxy_networks(cfg: "Config") -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+def trusted_proxy_networks( cfg: "Config" ) -> list[ ipaddress.IPv4Network | ipaddress.IPv6Network ]:
     """server.trusted_proxies parsed, for the rate limiter. validate() has
     already refused anything that does not parse."""
-    return [network for network in (_proxy_network(entry) for entry in cfg.trusted_proxies) if network is not None]
+    return [ network for network in ( _proxy_network( entry ) for entry in cfg.trusted_proxies ) if network is not None ]
 
 
-def validate(file: File) -> list[str]:
+def validate( file: File ) -> list[ str ]:
     """Reject values that would fail later in a confusing way -- a port out
     of range, a Docker size the daemon would refuse. The docker values also
     end up in shell commands, so they are held to strict patterns rather than
     trusted."""
-    problems: list[str] = []
+    problems: list[ str ] = []
 
-    def check(ok: bool, message: str) -> None:
+    def check( ok: bool , message: str ) -> None:
         if not ok:
-            problems.append(message)
+            problems.append( message )
 
-    def path_ok(value: str) -> bool:
-        return value.strip() != "" and not any(c in value for c in ":\n\r")
+    def path_ok( value: str ) -> bool:
+        return value.strip() != "" and not any( c in value for c in ":\n\r" )
 
-    check(file.app.name.strip() != "", "app.name must not be empty")
+    check( file.app.name.strip() != "" , "app.name must not be empty" )
     check(
-        _valid_repo(file.app.repo),
+        _valid_repo( file.app.repo ) ,
         f"app.repo {file.app.repo!r} must be empty or a repository address like "
-        "https://github.com/you/app (https, no query)",
+        "https://github.com/you/app (https, no query)" ,
     )
-    check(len(file.app.description) <= 500, "app.description must be 500 characters or fewer")
-    check(brand.valid_accent(file.app.accent.strip()), f"app.accent {file.app.accent!r} must be empty or a color like #4338ca")
+    check( len( file.app.description ) <= 500 , "app.description must be 500 characters or fewer" )
+    check( brand.valid_accent( file.app.accent.strip() ) , f"app.accent {file.app.accent!r} must be empty or a color like #4338ca" )
     check(
-        brand.valid_initials(file.app.initials.strip()),
-        f"app.initials {file.app.initials!r} must be empty or one to three letters A-Z or digits",
+        brand.valid_initials( file.app.initials.strip() ) ,
+        f"app.initials {file.app.initials!r} must be empty or one to three letters A-Z or digits" ,
     )
-    check(brand.valid_look(file.app.look.strip()), f"app.look {file.app.look!r} must be style1 or style2")
+    check( brand.valid_look( file.app.look.strip() ) , f"app.look {file.app.look!r} must be style1 or style2" )
 
     server = file.server
-    check(server.host.strip() != "", "server.host must not be empty")
-    check(1 <= server.port <= 65535, f"server.port must be 1-65535, got {server.port}")
+    check( server.host.strip() != "" , "server.host must not be empty" )
+    check( 1 <= server.port <= 65535 , f"server.port must be 1-65535, got {server.port}" )
     check(
-        _valid_public_url(server.public_url),
+        _valid_public_url( server.public_url ) ,
         f"server.public_url {server.public_url!r} must be empty or a bare origin like "
-        "https://app.example.com (http or https, a plain hostname or IP, optional port, no path)",
+        "https://app.example.com (http or https, a plain hostname or IP, optional port, no path)" ,
     )
-    check(server.cookie_name.strip() != "", "server.cookie_name must not be empty")
-    check(server.proxy_header.strip() != "", "server.proxy_header must not be empty")
+    check( server.cookie_name.strip() != "" , "server.cookie_name must not be empty" )
+    check( server.proxy_header.strip() != "" , "server.proxy_header must not be empty" )
     check(
-        not server.trust_proxy or len(server.trusted_proxies) > 0,
+        not server.trust_proxy or len( server.trusted_proxies ) > 0 ,
         "server.trust_proxy is true but server.trusted_proxies is empty -- "
-        "list the address or CIDR range your reverse proxy connects from",
+        "list the address or CIDR range your reverse proxy connects from" ,
     )
     for entry in server.trusted_proxies:
-        network = _proxy_network(entry)
-        check(network is not None, f"server.trusted_proxies entry {entry!r} must be an IP address or a CIDR range like 10.0.0.0/8")
+        network = _proxy_network( entry )
+        check( network is not None , f"server.trusted_proxies entry {entry!r} must be an IP address or a CIDR range like 10.0.0.0/8" )
         check(
-            network is None or _narrow_enough_proxy(network),
+            network is None or _narrow_enough_proxy( network ) ,
             f"server.trusted_proxies entry {entry!r} is wider than /8 (IPv4) or /16 (IPv6), so it trusts addresses "
-            "that are not your proxy and lets them forge their own IP -- name the proxy's own address",
+            "that are not your proxy and lets them forge their own IP -- name the proxy's own address" ,
         )
-    check(server.body_limit_bytes > 0, "server.body_limit_bytes must be positive")
-    check(server.rate_limit_max > 0, "server.rate_limit_max must be positive")
-    check(server.rate_limit_window_seconds > 0, "server.rate_limit_window_seconds must be positive")
-    check(server.rate_limit_signin_max > 0, "server.rate_limit_signin_max must be positive")
-    check(server.rate_limit_upload_max > 0, "server.rate_limit_upload_max must be positive")
-    check(server.maintenance in ("none", "read_only", "full"), "server.maintenance must be none, read_only or full")
-    check(server.live_reload in ("auto", "always", "never"), "server.live_reload must be auto, always or never")
-    check(len(server.announcement) <= 500, "server.announcement must be 500 characters or fewer")
+    check( server.body_limit_bytes > 0 , "server.body_limit_bytes must be positive" )
+    check( server.rate_limit_max > 0 , "server.rate_limit_max must be positive" )
+    check( server.rate_limit_window_seconds > 0 , "server.rate_limit_window_seconds must be positive" )
+    check( server.rate_limit_signin_max > 0 , "server.rate_limit_signin_max must be positive" )
+    check( server.rate_limit_upload_max > 0 , "server.rate_limit_upload_max must be positive" )
+    check( server.maintenance in ( "none" , "read_only" , "full" ) , "server.maintenance must be none, read_only or full" )
+    check( server.live_reload in ( "auto" , "always" , "never" ) , "server.live_reload must be auto, always or never" )
+    check( len( server.announcement ) <= 500 , "server.announcement must be 500 characters or fewer" )
 
     auth = file.auth
-    check(auth.session_ttl_seconds > 0, "auth.session_ttl_seconds must be positive")
+    check( auth.session_ttl_seconds > 0 , "auth.session_ttl_seconds must be positive" )
     check(
-        auth.session_max_age_seconds >= auth.session_ttl_seconds,
-        "auth.session_max_age_seconds must be at least auth.session_ttl_seconds",
+        auth.session_max_age_seconds >= auth.session_ttl_seconds ,
+        "auth.session_max_age_seconds must be at least auth.session_ttl_seconds" ,
     )
-    check(auth.login_token_ttl_seconds > 0, "auth.login_token_ttl_seconds must be positive")
-    check(auth.multi_use_login_token_ttl_seconds > 0, "auth.multi_use_login_token_ttl_seconds must be positive")
-    check(auth.api_key_ttl_seconds > 0, "auth.api_key_ttl_seconds must be positive")
+    check( auth.login_token_ttl_seconds > 0 , "auth.login_token_ttl_seconds must be positive" )
+    check( auth.multi_use_login_token_ttl_seconds > 0 , "auth.multi_use_login_token_ttl_seconds must be positive" )
+    check( auth.api_key_ttl_seconds > 0 , "auth.api_key_ttl_seconds must be positive" )
 
     logs = file.logs
     check(1 <= logs.retention_days <= 3650, f"logs.retention_days must be 1-3650, got {logs.retention_days}")
@@ -893,13 +919,14 @@ def validate(file: File) -> list[str]:
     check(file.files.quota_bytes_per_user > 0, "files.quota_bytes_per_user must be positive")
     check(file.files.abandoned_upload_hours > 0, "files.abandoned_upload_hours must be positive")
     check(1 <= file.files.workers <= 32, "files.workers must be 1-32")
+    check( file.transfer.max_bytes > 0 , "transfer.max_bytes must be positive" )
 
     instances = file.instances
-    check(instances.purge_after_days >= 1, f"instances.purge_after_days must be at least 1, got {instances.purge_after_days}")
-    check(instances.max_open >= 1, f"instances.max_open must be at least 1, got {instances.max_open}")
-    check(instances.default_max_accounts >= 0, "instances.default_max_accounts must be 0 (no limit) or more")
-    check(instances.default_storage_bytes >= 0, "instances.default_storage_bytes must be 0 (no limit) or more")
-    check(instances.default_requests_per_minute >= 0, "instances.default_requests_per_minute must be 0 (no limit) or more")
+    check( instances.purge_after_days >= 1 , f"instances.purge_after_days must be at least 1, got {instances.purge_after_days}" )
+    check( instances.max_open >= 1 , f"instances.max_open must be at least 1, got {instances.max_open}" )
+    check( instances.default_max_accounts >= 0 , "instances.default_max_accounts must be 0 (no limit) or more" )
+    check( instances.default_storage_bytes >= 0 , "instances.default_storage_bytes must be 0 (no limit) or more" )
+    check( instances.default_requests_per_minute >= 0 , "instances.default_requests_per_minute must be 0 (no limit) or more" )
 
     docker = file.docker
     check(bool(_IMAGE.match(docker.image)), f"docker.image {docker.image!r} is not a valid lowercase image name")
@@ -921,7 +948,7 @@ def validate(file: File) -> list[str]:
     return problems
 
 
-def check_secret_key(key: str, label: str) -> None:
+def check_secret_key( key: str , label: str ) -> None:
     """Separate from validate() because only a process that will actually use
     the key needs one. label says where the key came from, for the message.
 
@@ -936,11 +963,11 @@ def check_secret_key(key: str, label: str) -> None:
             "  If this app already has data, put back the key it was written with -- a new key cannot read it.\n"
             "  For a fresh install, delete the empty file and the server writes a new one."
         )
-    if not _SECRET.match(key):
-        raise ConfigError(f"{label} must hold 64 hex characters (32 bytes), got {len(key)} characters")
+    if not _SECRET.match( key ):
+        raise ConfigError( f"{label} must hold 64 hex characters (32 bytes), got {len(key)} characters" )
 
 
-def permission_warning(config_path: Path, secret_path: Path) -> str:
+def permission_warning( config_path: Path , secret_path: Path ) -> str:
     """Flag a secret.key other users can read or anyone but its owner can
     change, and a config.yaml anyone on the machine can write -- the server
     applies an edit to that within seconds. Group read on secret.key is
@@ -951,31 +978,31 @@ def permission_warning(config_path: Path, secret_path: Path) -> str:
     try:
         mode = secret_path.stat().st_mode & 0o777
         if mode & 0o027:
-            problems.append(f"{secret_path} is open to other users (mode {mode:04o}) and holds the secret key -- chmod 600 it")
+            problems.append( f"{secret_path} is open to other users (mode {mode:04o}) and holds the secret key -- chmod 600 it" )
     except OSError:
         pass
     try:
         mode = config_path.stat().st_mode & 0o777
         if mode & 0o002:
-            problems.append(f"{config_path} is writable by every user (mode {mode:04o}), and the server applies edits to it -- chmod 600 it")
+            problems.append( f"{config_path} is writable by every user (mode {mode:04o}), and the server applies edits to it -- chmod 600 it" )
     except OSError:
         pass
-    return "; ".join(problems)
+    return "; ".join( problems )
 
 
 # ---------------------------------------------------------------------------
 # creating a config.yaml
 # ---------------------------------------------------------------------------
 
-_SECRET_KEY_IN_DEFAULTS = re.compile(r"^\s*secret_key:", re.MULTILINE)
+_SECRET_KEY_IN_DEFAULTS = re.compile( r"^\s*secret_key:" , re.MULTILINE )
 
 
 def _defaults_without_secret() -> str:
     """defaults.yaml, checked to hold no key: every config.yaml and the
     committed example are copies of it."""
-    text = DEFAULTS_PATH.read_text(encoding="utf-8")
-    if _SECRET_KEY_IN_DEFAULTS.search(text):
-        raise ConfigError("defaults.yaml must not contain server.secret_key -- the key lives in secret.key")
+    text = DEFAULTS_PATH.read_text( encoding="utf-8" )
+    if _SECRET_KEY_IN_DEFAULTS.search( text ):
+        raise ConfigError( "defaults.yaml must not contain server.secret_key -- the key lives in secret.key" )
     return text
 
 
@@ -990,19 +1017,19 @@ def example_file_content() -> str:
     """defaults.yaml with a header explaining how to copy it into place.
     Generated rather than kept by hand so that it cannot drift from the
     defaults it documents."""
-    return EXAMPLE_HEADER_PATH.read_text(encoding="utf-8") + _defaults_without_secret()
+    return EXAMPLE_HEADER_PATH.read_text( encoding="utf-8" ) + _defaults_without_secret()
 
 
-def write_example(path: Path) -> None:
+def write_example( path: Path ) -> None:
     """Write config.example.yaml. Unlike write_new it overwrites: the file
     holds no secret, and regenerating it is the point."""
     try:
-        path.write_text(example_file_content(), encoding="utf-8")
+        path.write_text( example_file_content() , encoding="utf-8" )
     except OSError as error:
-        raise ConfigError(f"could not write {path}: {error.strerror}") from None
+        raise ConfigError( f"could not write {path}: {error.strerror}" ) from None
 
 
-def write_new(path: Path) -> bool:
+def write_new( path: Path ) -> bool:
     """Create path from new_file_content(), refusing to overwrite: an
     existing config.yaml is someone's settings. A secret.key is written
     beside it unless one is already there -- an existing key is what existing
@@ -1012,16 +1039,16 @@ def write_new(path: Path) -> bool:
     content = new_file_content()
     try:
         # 0700 because secret.key lives in here too.
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        path.parent.mkdir( mode=0o700 , parents=True , exist_ok=True )
+        descriptor = os.open( path , os.O_WRONLY | os.O_CREAT | os.O_EXCL , 0o600 )
     except OSError as error:
-        raise ConfigError(f"could not create {path}: {error.strerror}") from None
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(content)
-    secret_path = config_secret.secret_path_for(path)
+        raise ConfigError( f"could not create {path}: {error.strerror}" ) from None
+    with os.fdopen( descriptor , "w" , encoding="utf-8" ) as handle:
+        handle.write( content )
+    secret_path = config_secret.secret_path_for( path )
     if secret_path.is_file():
         return False
-    config_secret.write_secret(secret_path, config_secret.generate_secret())
+    config_secret.write_secret( secret_path , config_secret.generate_secret() )
     return True
 
 
@@ -1033,11 +1060,11 @@ def load() -> Config:
     a secret key out of an older config.yaml (see
     config_secret.resolve_secret), validate it, and make sure the app
     directory exists. The server and the manage CLI both start here."""
-    path, exists = locate()
-    return load_path(path, exists)
+    path , exists = locate()
+    return load_path( path , exists )
 
 
-def load_path(path: Path, exists: bool) -> Config:
+def load_path( path: Path , exists: bool ) -> Config:
     """load() for a config.yaml whose path is already known: the one locate()
     found, or a test's."""
     from app.core import config_secret
@@ -1045,123 +1072,124 @@ def load_path(path: Path, exists: bool) -> Config:
     created = False
     if not exists:
         if in_container():
-            raise ConfigError(f"no config at {path} -- docker/run.sh mounts the project's config/config.yaml there")
-        write_new(path)
+            raise ConfigError( f"no config at {path} -- docker/run.sh mounts the project's config/config.yaml there" )
+        write_new( path )
         created = True
 
-    file = read_file(path)
-    paths = resolve_paths(file, path)
+    file = read_file( path )
+    paths = resolve_paths( file , path )
 
     # A key rotation cut short: the data may already be on the new key, so
     # this has to finish before the key is read. Inside the container
     # secret.key cannot be written, so it is left for docker/rotate-key.sh.
     rotation_pending = False
     rotation_finished = False
-    if config_secret.rotation_pending(paths.app_dir):
+    if config_secret.rotation_pending( paths.app_dir ):
         if in_container():
             rotation_pending = True
         else:
             try:
-                config_secret.finish_rotation(paths.app_dir, paths.database_path, path)
+                config_secret.finish_rotation( paths.app_dir , paths.database_path , path )
             except OSError as error:
-                raise ConfigError(f"could not finish an interrupted key rotation: {error}") from None
+                raise ConfigError( f"could not finish an interrupted key rotation: {error}" ) from None
             rotation_finished = True
 
-    secret = config_secret.resolve_secret(file, path, paths.database_path)
+    secret = config_secret.resolve_secret( file , path , paths.database_path )
     if secret.rewrote:
         # The migration took the key's line out of config.yaml: build from
         # the file as it now is, which is also what the Holder starts from.
-        file = read_file(path)
-    raw = path.read_bytes().decode("utf-8")
+        file = read_file( path )
+    raw = path.read_bytes().decode( "utf-8" )
 
-    for directory, purpose in (
-        (paths.app_dir, "app directory"),
-        (paths.app_dir / STORAGE_DIR_NAME, "storage directory"),
-        (paths.app_dir / LOGS_DIR_NAME, "logs directory"),
+    for directory , purpose in (
+        ( paths.app_dir , "app directory" ) ,
+        ( paths.app_dir / STORAGE_DIR_NAME , "storage directory" ) ,
+        ( paths.app_dir / LOGS_DIR_NAME , "logs directory" ) ,
     ):
         try:
             # 0700 because the database lives in here.
-            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            directory.mkdir( mode=0o700 , parents=True , exist_ok=True )
         except OSError as error:
-            raise ConfigError(f"could not create {purpose} {str(directory)!r}: {error.strerror}") from None
+            raise ConfigError( f"could not create {purpose} {str(directory)!r}: {error.strerror}" ) from None
 
-    secret_path = config_secret.secret_path_for(path)
-    warning = "; ".join(part for part in (permission_warning(path, secret_path), secret.warning) if part)
+    secret_path = config_secret.secret_path_for( path )
+    warning = "; ".join( part for part in ( permission_warning( path , secret_path ) , secret.warning ) if part )
     return replace(
-        build_config(file, path, paths, secret.key),
-        config_created=created,
-        config_warning=warning,
-        secret_created=secret.created,
-        secret_migrated=secret.migrated,
-        rotation_pending=rotation_pending,
-        rotation_finished=rotation_finished,
-        raw=raw,
+        build_config( file , path , paths , secret.key ) ,
+        config_created=created ,
+        config_warning=warning ,
+        secret_created=secret.created ,
+        secret_migrated=secret.migrated ,
+        rotation_pending=rotation_pending ,
+        rotation_finished=rotation_finished ,
+        raw=raw ,
     )
 
 
-def build_config(file: File, path: Path, paths: "Paths", secret_key: str) -> Config:
+def build_config( file: File , path: Path , paths: "Paths" , secret_key: str ) -> Config:
     """config.yaml resolved into the Config the server runs on. It creates
     nothing, which is what lets the Holder rebuild the live part of it on
     every edit (see config_live.live_config)."""
     from app.core import config_secret
 
-    url, url_source = server_url(file)
+    url , url_source = server_url( file )
     return Config(
-        project_name=file.app.name,
-        project_dir=paths.project_dir,
-        url=url,
-        url_source=url_source,
-        config_file=path,
-        config_created=False,
-        config_warning="",
-        app_dir=paths.app_dir,
-        database_path=paths.database_path,
-        storage_dir=paths.app_dir / STORAGE_DIR_NAME,
-        static_dir=paths.static_dir,
-        language_file=paths.language_file,
-        host=PINNED.host or file.server.host,
-        port=file.server.port,
-        secure_cookies=file.server.secure_cookies,
-        cookie_name=file.server.cookie_name,
-        session_ttl_seconds=file.auth.session_ttl_seconds,
-        session_max_age_seconds=file.auth.session_max_age_seconds,
-        login_token_ttl_seconds=file.auth.login_token_ttl_seconds,
-        multi_use_login_token_ttl_seconds=file.auth.multi_use_login_token_ttl_seconds,
-        api_keys_enabled=file.auth.api_keys,
-        two_factor_enabled=file.auth.two_factor,
-        invite_links_enabled=file.auth.invite_links,
-        api_key_ttl_seconds=file.auth.api_key_ttl_seconds,
-        secret_key=secret_key,
-        encrypt_at_rest=file.server.encrypt_at_rest,
-        rate_limit_max=file.server.rate_limit_max,
-        rate_limit_window_seconds=file.server.rate_limit_window_seconds,
-        rate_limit_signin_max=file.server.rate_limit_signin_max,
-        rate_limit_upload_max=file.server.rate_limit_upload_max,
-        body_limit_bytes=file.server.body_limit_bytes,
-        trust_proxy=file.server.trust_proxy,
-        trusted_proxies=tuple(entry.strip() for entry in file.server.trusted_proxies),
-        proxy_header=file.server.proxy_header,
-        mcp_enabled=file.server.mcp,
-        maintenance=file.server.maintenance,
-        announcement=file.server.announcement,
-        live_reload=file.server.live_reload,
-        repo=clean_repo(file.app.repo),
-        description=file.app.description,
-        accent=file.app.accent.strip().lower(),
-        initials=file.app.initials.strip().upper(),
-        look=file.app.look.strip(),
-        show_about=file.app.show_about,
+        project_name=file.app.name ,
+        project_dir=paths.project_dir ,
+        url=url ,
+        url_source=url_source ,
+        config_file=path ,
+        config_created=False ,
+        config_warning="" ,
+        app_dir=paths.app_dir ,
+        database_path=paths.database_path ,
+        storage_dir=paths.app_dir / STORAGE_DIR_NAME ,
+        static_dir=paths.static_dir ,
+        language_file=paths.language_file ,
+        host=PINNED.host or file.server.host ,
+        port=file.server.port ,
+        secure_cookies=file.server.secure_cookies ,
+        cookie_name=file.server.cookie_name ,
+        session_ttl_seconds=file.auth.session_ttl_seconds ,
+        session_max_age_seconds=file.auth.session_max_age_seconds ,
+        login_token_ttl_seconds=file.auth.login_token_ttl_seconds ,
+        multi_use_login_token_ttl_seconds=file.auth.multi_use_login_token_ttl_seconds ,
+        api_keys_enabled=file.auth.api_keys ,
+        portal_enabled=file.auth.portal ,
+        two_factor_enabled=file.auth.two_factor ,
+        invite_links_enabled=file.auth.invite_links ,
+        api_key_ttl_seconds=file.auth.api_key_ttl_seconds ,
+        secret_key=secret_key ,
+        encrypt_at_rest=file.server.encrypt_at_rest ,
+        rate_limit_max=file.server.rate_limit_max ,
+        rate_limit_window_seconds=file.server.rate_limit_window_seconds ,
+        rate_limit_signin_max=file.server.rate_limit_signin_max ,
+        rate_limit_upload_max=file.server.rate_limit_upload_max ,
+        body_limit_bytes=file.server.body_limit_bytes ,
+        trust_proxy=file.server.trust_proxy ,
+        trusted_proxies=tuple( entry.strip() for entry in file.server.trusted_proxies ) ,
+        proxy_header=file.server.proxy_header ,
+        mcp_enabled=file.server.mcp ,
+        maintenance=file.server.maintenance ,
+        announcement=file.server.announcement ,
+        live_reload=file.server.live_reload ,
+        repo=clean_repo( file.app.repo ) ,
+        description=file.app.description ,
+        accent=file.app.accent.strip().lower() ,
+        initials=file.app.initials.strip().upper() ,
+        look=file.app.look.strip() ,
+        show_about=file.app.show_about ,
         logs=LogsConfig(
-            enabled=file.logs.enabled,
-            dir=paths.app_dir / LOGS_DIR_NAME,
-            retention_days=file.logs.retention_days,
-            max_total_bytes=file.logs.max_total_mb * 1024 * 1024,
-            max_file_bytes=file.logs.max_file_mb * 1024 * 1024,
-            compress_after_days=file.logs.compress_after_days,
-            static_assets=file.logs.static_assets,
-            ui_clicks=file.logs.ui_clicks,
-            echo=file.logs.echo,
-        ),
+            enabled=file.logs.enabled ,
+            dir=paths.app_dir / LOGS_DIR_NAME ,
+            retention_days=file.logs.retention_days ,
+            max_total_bytes=file.logs.max_total_mb * 1024 * 1024 ,
+            max_file_bytes=file.logs.max_file_mb * 1024 * 1024 ,
+            compress_after_days=file.logs.compress_after_days ,
+            static_assets=file.logs.static_assets ,
+            ui_clicks=file.logs.ui_clicks ,
+            echo=file.logs.echo ,
+        ) ,
         files=FilesConfig(
             enabled=file.files.enabled,
             max_file_bytes=file.files.max_file_bytes,
@@ -1174,29 +1202,30 @@ def build_config(file: File, path: Path, paths: "Paths", secret_key: str) -> Con
             uploads_dir=paths.app_dir / UPLOADS_DIR_NAME,
             work_dir=paths.app_dir / WORK_DIR_NAME,
         ),
+        transfer_max_bytes=file.transfer.max_bytes,
         backups=BackupsConfig(
-            dir=paths.app_dir / BACKUPS_DIR_NAME,
-        ),
-        instances=instances_config(file.instances),
-        secret_file=config_secret.secret_path_for(path),
-        file=file,
+            dir=paths.app_dir / BACKUPS_DIR_NAME ,
+        ) ,
+        instances=instances_config( file.instances ) ,
+        secret_file=config_secret.secret_path_for( path ) ,
+        file=file ,
     )
 
 
-def instances_config(section: InstancesSection) -> InstancesConfig:
+def instances_config( section: InstancesSection ) -> InstancesConfig:
     """The instances section resolved. max_open is [restart]: the pool is
     sized once, so the live configuration keeps the one it started with."""
     return InstancesConfig(
-        owner_two_factor_required=section.owner_two_factor_required,
-        purge_after_seconds=section.purge_after_days * 24 * 60 * 60,
-        max_open=section.max_open,
-        default_max_accounts=section.default_max_accounts,
-        default_storage_bytes=section.default_storage_bytes,
-        default_requests_per_minute=section.default_requests_per_minute,
+        owner_two_factor_required=section.owner_two_factor_required ,
+        purge_after_seconds=section.purge_after_days * 24 * 60 * 60 ,
+        max_open=section.max_open ,
+        default_max_accounts=section.default_max_accounts ,
+        default_storage_bytes=section.default_storage_bytes ,
+        default_requests_per_minute=section.default_requests_per_minute ,
     )
 
 
-@dataclass(frozen=True)
+@dataclass( frozen=True )
 class Paths:
     """Where everything config.yaml names actually is, resolved the one way
     the server resolves it. `config shell server` prints the same values, so
@@ -1209,51 +1238,51 @@ class Paths:
     language_file: str
 
 
-def find_data(app_dir: Path, database_path: Path) -> Path | None:
+def find_data( app_dir: Path , database_path: Path ) -> Path | None:
     """What in app_dir a new secret key could not read, or None: the legacy
     top-level database, control.db, or the instances/ directory when it has
     an entry."""
-    app_dir = Path(app_dir)
-    if Path(database_path).is_file():
-        return Path(database_path)
+    app_dir = Path( app_dir )
+    if Path( database_path ).is_file():
+        return Path( database_path )
     control = app_dir / CONTROL_FILE_NAME
     if control.is_file():
         return control
     instances = app_dir / INSTANCES_DIR_NAME
-    if instances.is_dir() and any(instances.iterdir()):
+    if instances.is_dir() and any( instances.iterdir() ):
         return instances
     return None
 
 
-def resolve_paths(file: File, config_path: Path) -> Paths:
+def resolve_paths( file: File , config_path: Path ) -> Paths:
     """Work the paths out without creating anything."""
-    base = project_dir_for(config_path)
+    base = project_dir_for( config_path )
     app_dir = default_app_dir()
     if file.server.app_dir:
-        app_dir = Path(resolve_path(base, file.server.app_dir))
+        app_dir = Path( resolve_path( base , file.server.app_dir ) )
     if PINNED.app_dir:
-        app_dir = Path(PINNED.app_dir)
+        app_dir = Path( PINNED.app_dir )
     app_dir = app_dir.absolute()
 
     # An operator can drop a language.yaml into the app directory to reword
     # the UI without touching the code. Failing that, the one beside
     # config.yaml (config/language.yaml in a checkout) is used, and failing
     # that the copy that ships with the code (app/core/assets.py decides).
-    language_file = resolve_path(base, file.server.language_file)
+    language_file = resolve_path( base , file.server.language_file )
     if language_file == "":
         candidate = app_dir / LANGUAGE_FILE_NAME
-        language_file = str(candidate if candidate.is_file() else config_path.parent / LANGUAGE_FILE_NAME)
+        language_file = str( candidate if candidate.is_file() else config_path.parent / LANGUAGE_FILE_NAME )
 
     return Paths(
-        project_dir=base,
-        app_dir=app_dir,
-        database_path=app_dir / DATABASE_FILE_NAME,
-        static_dir=resolve_path(base, file.server.static_dir),
-        language_file=language_file,
+        project_dir=base ,
+        app_dir=app_dir ,
+        database_path=app_dir / DATABASE_FILE_NAME ,
+        static_dir=resolve_path( base , file.server.static_dir ) ,
+        language_file=language_file ,
     )
 
 
-def server_url(file: File) -> tuple[str, str]:
+def server_url( file: File ) -> tuple[ str , str ]:
     """The address printed links start with, and where it came from.
     server.public_url wins: only the operator knows what sits in front.
     Without it, the container's answer is the address Docker publishes
@@ -1261,25 +1290,25 @@ def server_url(file: File) -> tuple[str, str]:
     listen address -- with a wildcard host shown as loopback, since 0.0.0.0
     is not somewhere a browser can go."""
     if file.server.public_url:
-        return file.server.public_url.rstrip("/"), "server.public_url"
+        return file.server.public_url.rstrip( "/" ) , "server.public_url"
     if in_container():
-        return docker_url(file)
+        return docker_url( file )
     return (
-        "http://" + _host_port(file.server.host, file.server.port),
-        "server.host and server.port; this machine only -- set server.public_url for the address people use",
+        "http://" + _host_port( file.server.host , file.server.port ) ,
+        "server.host and server.port; this machine only -- set server.public_url for the address people use" ,
     )
 
 
-def docker_url(file: File) -> tuple[str, str]:
+def docker_url( file: File ) -> tuple[ str , str ]:
     """server_url for the container as seen from the host."""
     if file.server.public_url:
-        return file.server.public_url.rstrip("/"), "server.public_url"
+        return file.server.public_url.rstrip( "/" ) , "server.public_url"
     return (
-        "http://" + _host_port(file.docker.bind_address, file.docker.host_port),
-        "docker.bind_address and docker.host_port, the published port -- set server.public_url for the address people use",
+        "http://" + _host_port( file.docker.bind_address , file.docker.host_port ) ,
+        "docker.bind_address and docker.host_port, the published port -- set server.public_url for the address people use" ,
     )
 
 
-def _host_port(host: str, port: int) -> str:
-    host = {"0.0.0.0": "127.0.0.1", "": "127.0.0.1", "::": "::1"}.get(host, host)
+def _host_port( host: str , port: int ) -> str:
+    host = { "0.0.0.0": "127.0.0.1" , "": "127.0.0.1" , "::": "::1" }.get( host , host )
     return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"

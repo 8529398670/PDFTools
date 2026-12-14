@@ -27,6 +27,7 @@ class SetMyPdfLinksReply(Reply):
 
 @route(
     "POST /api/account/pdf-links", summary="Choose what PDF links do",
+    mcp_http="A choice about the browser's own screens (what a PDF link does there); an MCP client clicks no links.",
     tag="Account",
     description="Choose what a PDF link does on every screen: open (the default) shows it in a new tab in the "
     "browser's own PDF viewer; download saves it. Both GET /api/files/{file_id}/view and .../download stay "

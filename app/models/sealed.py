@@ -23,20 +23,20 @@ SEALED_FIELDS: dict[str, dict[str, str]] = {
 }
 
 
-def rekey_record(old_key: str, new_key: str) -> Callable[[str, Record], None]:
+def rekey_record( old_key: str , new_key: str ) -> Callable[ [ str , Record ] , None ]:
     """The rewrite db.rekey runs on every record. A field sealed the old way,
     with secret.key itself, opens with that: this is also how an old database
     is brought up to date (db.open_store)."""
 
-    def rewrite(bucket: str, record: Record) -> None:
-        for field, purpose in SEALED_FIELDS.get(bucket, {}).items():
-            sealed = record.get(field, "")
+    def rewrite( bucket: str , record: Record ) -> None:
+        for field , purpose in SEALED_FIELDS.get( bucket , {} ).items():
+            sealed = record.get( field , "" )
             if not sealed:
                 continue
             try:
-                secret = encryption.xchacha_decrypt_string(encryption.subkey(old_key, purpose), sealed)
+                secret = encryption.xchacha_decrypt_string( encryption.subkey( old_key , purpose ) , sealed )
             except encryption.CipherTextError:
-                secret = encryption.xchacha_decrypt_string(old_key, sealed)
-            record[field] = encryption.xchacha_encrypt_string(encryption.subkey(new_key, purpose), secret)
+                secret = encryption.xchacha_decrypt_string( old_key , sealed )
+            record[ field ] = encryption.xchacha_encrypt_string( encryption.subkey( new_key , purpose ) , secret )
 
     return rewrite

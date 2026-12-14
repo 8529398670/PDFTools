@@ -20,12 +20,12 @@ from app.models.users import User
 
 
 class FilesMirror:
-    def fields(self) -> MirrorFields:
-        def rename(name: str, source_name: str, taken: Callable[[str], bool]) -> str:
-            base, extension = os.path.splitext(name)
-            return suffixed_name(base, extension, source_name, lambda text: len(text.encode()) <= files.NAME_MAX, taken)
+    def fields( self ) -> MirrorFields:
+        def rename( name: str , source_name: str , taken: Callable[ [ str ] , bool ] ) -> str:
+            base , extension = os.path.splitext( name )
+            return suffixed_name( base , extension , source_name , lambda text: len( text.encode() ) <= files.NAME_MAX , taken )
 
-        return MirrorFields(rename=rename)
+        return MirrorFields( rename=rename )
 
     def list(self, tx: Transaction, user: User) -> dict[str, Record]:
         found: dict[str, Record] = {}
@@ -38,12 +38,12 @@ class FilesMirror:
     def write(self, tx: Transaction, user: User, record_id: str, record: Record, sync: MirrorSync) -> tuple[str, Record]:
         deleted = from_iso(record.get("deleted_at"))
         if record_id:
-            existing = tx.get(BUCKET_FILES, record_id)
+            existing = tx.get( BUCKET_FILES , record_id )
             if existing is None:
-                raise LookupError(f"file {record_id} not found")
-            file = files.File.from_record(existing)
+                raise LookupError( f"file {record_id} not found" )
+            file = files.File.from_record( existing )
         else:
-            found = tx.get(BUCKET_FILES, record["id"])
+            found = tx.get( BUCKET_FILES , record[ "id" ] )
             if found is None:
                 raise LookupError(f"file {record['id']} not found")
             source = files.File.from_record(found)
@@ -55,8 +55,8 @@ class FilesMirror:
         file.updated_at = utc_now()
         file.deleted_at = deleted
         file.deleted_by = user.id if deleted is not None else None
-        tx.put(BUCKET_FILES, file.id, file.to_record())
-        return file.id, file_mirror_record(file)
+        tx.put( BUCKET_FILES , file.id , file.to_record() )
+        return file.id , file_mirror_record( file )
 
     def delete(self, tx: Transaction, user: User, record: Record, sync: MirrorSync) -> None:
         tx.delete(BUCKET_FILES, record["id"])

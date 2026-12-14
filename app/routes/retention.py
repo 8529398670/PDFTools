@@ -53,6 +53,7 @@ def _mine(store: object, user_id: int) -> MyRetention:
 
 @route(
     "GET /api/account/retention", summary="How long your files are kept",
+    mcp_http="A setting on the Settings screen, kept out of MCP with the other retention routes so a client does not change how long the account's files are kept.",
     tag="Retention", feature="files",
     description="Your own choice, what applies after the limit, and the policy everyone gets.",
 )
@@ -67,6 +68,7 @@ class SetMyRetention(RequestType):
 
 @route(
     "POST /api/account/retention", summary="Choose how long your files are kept",
+    mcp_http="A setting on the Settings screen, kept out of MCP so a client does not change how long the account's files are kept.",
     tag="Retention", feature="files",
     description="Each is clamped to the limit an admin set. Every one of your files gets its expiry worked "
     "out again from its import date.",
@@ -80,6 +82,7 @@ def set_my_retention(request: Request, body: SetMyRetention) -> MyRetention:
 
 @route(
     "GET /api/admin/retention", summary="The retention policy",
+    mcp_http="An admin's policy over everyone's files, kept out of MCP: a client acts on its own account's files.",
     tag="Retention", role=ADMIN, feature="files",
 )
 def get_policy(request: Request) -> PolicyReply:
@@ -94,6 +97,7 @@ class SetPolicy(RequestType):
 
 @route(
     "POST /api/admin/retention", summary="Set the retention policy",
+    mcp_http="An admin's policy over everyone's files, kept out of MCP: a client acts on its own account's files.",
     tag="Retention", role=ADMIN, feature="files",
     description="A default over the limit is kept as typed and applied up to the limit. Every file's expiry is worked out again, so lowering "
     "the limit shortens everyone's at once; files already past it go to the bin on the next retention run.",
