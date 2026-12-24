@@ -4,7 +4,7 @@
 // starting at once, and runs what start() gives back.
 //
 // Visual combine goes further: below the files, every page is a tile that can
-// be dragged, turned or taken out. Pages are read in this browser, even when
+// be dragged, turned or taken out, with a picture of the page (js/thumbs.js). Pages are read in this browser, even when
 // the run will be the server's; a browser that cannot joins whole files.
 const Arrange = {
   // { file , info , error , key }, and for visual combine the pages in the
@@ -110,6 +110,7 @@ const Arrange = {
   // ---- showing -----------------------------------------------------------------
 
   paint() {
+    Thumbs.keep( this.byPage() ? this.files.map( ( one ) => one.file ) : [] );
     const joins = Boolean( ToolOptions.several[ this.tool ] );
     const some = joins && this.files.length > 0;
     Dom.show( Dom.get( "local-arrange" ) , some );
@@ -212,6 +213,7 @@ const Arrange = {
       Dom.el( "div" , { class: "arrange-words" , text: words , attrs: { "aria-hidden": "true" } } ),
     ] } );
     sheet.dataset.turn = String( one.turn );
+    Thumbs.show( sheet , source.file , one.page );
     const tile = Dom.el( "li" , { class: "arrange-tile" , attrs: { "aria-label": label } , children: [
       sheet,
       Dom.el( "div" , { class: "small text-nowrap" , children: [
