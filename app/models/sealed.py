@@ -11,6 +11,7 @@ from app.core import encryption
 from app.core.db import Record
 from app.core.db import BUCKET_BLOBS
 from app.core.db import BUCKET_FILES
+from app.core.db import BUCKET_RUNS
 from app.core.db import BUCKET_USERS
 
 # Every field sealed on its own, by bucket, with the purpose whose subkey of
@@ -20,6 +21,7 @@ SEALED_FIELDS: dict[str, dict[str, str]] = {
     BUCKET_USERS: {"totp_secret": encryption.PURPOSE_TOTP, "totp_pending": encryption.PURPOSE_TOTP},
     BUCKET_FILES: {"key": encryption.PURPOSE_FILES},
     BUCKET_BLOBS: {"key": encryption.PURPOSE_FILES},
+    BUCKET_RUNS: {"secret": encryption.PURPOSE_RUNS},
 }
 
 

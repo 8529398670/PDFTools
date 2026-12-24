@@ -37,6 +37,11 @@ const PdfLinks = {
     return this.choice !== "download";
   },
 
+  // Whether a file called name opens: only a PDF does, the rest are saved.
+  opensFile( name ) {
+    return this.opens() && !/\.txt$/i.test( name || "" );
+  },
+
   set( choice ) {
     this.choice = choice === "download" ? "download" : "open";
     this.paint();
@@ -64,7 +69,8 @@ const PdfLinks = {
   },
 
   apply( link ) {
-    if ( this.opens() ) {
+    const opens = this.opensFile( link.dataset.name );
+    if ( opens ) {
       link.href = link.dataset.view;
       link.target = "_blank";
       link.rel = "noopener";
@@ -78,8 +84,8 @@ const PdfLinks = {
     // A button-styled link says what it does, with its icon.
     if ( link.dataset.label === "button" ) {
       Dom.clear( link );
-      link.appendChild( Dom.el( "i" , { class: "bi me-1 " + ( this.opens() ? "bi-box-arrow-up-right" : "bi-download" ) , attrs: { "aria-hidden": "true" } } ) );
-      link.appendChild( Dom.el( "span" , { text: I18n.get( this.opens() ? "pdf_links.open_button" : "files.download_button" ) } ) );
+      link.appendChild( Dom.el( "i" , { class: "bi me-1 " + ( opens ? "bi-box-arrow-up-right" : "bi-download" ) , attrs: { "aria-hidden": "true" } } ) );
+      link.appendChild( Dom.el( "span" , { text: I18n.get( opens ? "pdf_links.open_button" : "files.download_button" ) } ) );
     }
   },
 

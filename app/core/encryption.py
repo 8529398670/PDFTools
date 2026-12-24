@@ -186,6 +186,7 @@ PURPOSE_LOGS = "logs"  # activity log lines (app/core/logs.py)
 PURPOSE_COOKIE = "cookie"  # the session cookie (app/core/security.py)
 PURPOSE_TOTP = "totp"  # two-factor secrets, inside the user record
 PURPOSE_FILES = "files"  # each uploaded file's own key, inside its record
+PURPOSE_RUNS = "runs"  # passwords a run needs, inside its record until it ends
 PURPOSE_WEBHOOKS = "webhooks"  # each webhook's signing secret, inside its record
 
 

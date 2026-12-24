@@ -33,7 +33,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-from app.actions import ACTIONS, ActionError, Cancelled, Context, parse_options
+from app.actions import ACTIONS, ActionError, Cancelled, Context, Source, parse_options
 from app.actions import pdf as pdf_tools
 from app.core import config_live, db, instances
 from app.models import files, retention, runs, utc_now
@@ -266,10 +266,12 @@ class RunWorker:
             runs.update(store, run.id, state=runs.CANCELLED, owner="", lease_until=0.0, cancel_requested=False, finished_at=utc_now())
             return
         action = ACTIONS.get(run.action)
-        source = files.get_file(store, run.file_id)
-        if action is None or source is None or source.deleted or source.state != files.READY:
+        found = [files.get_file(store, file_id) for file_id in run.file_ids]
+        sources = [file for file in found if file is not None and not file.deleted and file.state == files.READY]
+        if action is None or len(sources) != len(found):
             self._fail(store, run, "source_gone" if action else "unknown_action")
             return
+        source = sources[0]
         if run.outputs:
             runs.drop_outputs(store, run)
         shutil.rmtree(work, ignore_errors=True)
@@ -309,14 +311,18 @@ class RunWorker:
             runs.add_output(store, run.id, made.id)
 
         try:
-            options = parse_options(action, run.options)
-            if source.encrypted:
-                readable = work / "source.pdf"
-                files.plain_copy(store, source, readable)
-            else:
-                readable = files.readable_path(store, source)
+            options = parse_options(action, {**run.options, **runs.open_secrets(store, run)})
+            inputs = []
+            for index, file in enumerate(sources):
+                if file.encrypted:
+                    readable = work / (f"source-{index}.pdf" if index else "source.pdf")
+                    files.plain_copy(store, file, readable)
+                else:
+                    readable = files.readable_path(store, file)
+                inputs.append(Source(readable, file.name))
+            readable = inputs[0].path
             info = source.pdf
-            if run.chain_id or (action.needs_bookmarks and not info.get("levels")):
+            if (run.chain_id and source.pdf_state == files.PDF_OK) or (action.needs_bookmarks and not info.get("levels")):
                 # A step of a chain gets a file another step made, whose
                 # record says only what that step knew: look again.
                 info = pdf_tools.inspect(readable)
@@ -331,6 +337,7 @@ class RunWorker:
                 progress=progress,
                 cancelled=cancelled,
                 add_output=add_output,
+                sources=inputs,
             )
             result = action.run(context, options)
         except Cancelled:
@@ -359,7 +366,8 @@ class RunWorker:
             return
         runs.update(store, run.id, state=runs.DONE, owner="", lease_until=0.0, progress=1.0, step="", result=result, finished_at=utc_now())
         if not run.chain_id and not action.keeps_upload(options):
-            drop_used_upload(store, run.file_id)
+            for file_id in run.file_ids:
+                drop_used_upload(store, file_id)
 
     def _fail(self, store: db.Store, run: runs.Run, code: str) -> None:
         current = runs.get_run(store, run.id)
@@ -376,7 +384,7 @@ def drop_used_upload(store: db.Store, file_id: str) -> None:
     source = files.get_file(store, file_id)
     if source is None or source.deleted or source.keep != files.KEEP_RUN:
         return
-    if any(other.file_id == file_id for other in runs.unfinished(store)):
+    if any(file_id in other.file_ids for other in runs.unfinished(store)):
         return
     files.delete_file(store, file_id, source.user_id)
     runs.bump_work(store, "files")

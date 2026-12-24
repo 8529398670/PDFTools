@@ -522,6 +522,7 @@ def add_output(
     nothing; encrypted, it is sealed piece by piece and source removed.
     Counts against the quota like an upload, shared or not."""
     name = clean_name(name)[:NAME_MAX] or "output.pdf"
+    is_pdf = name.lower().endswith(".pdf")
     size = source.stat().st_size
     now = utc_now()
     encrypted = cfg.files.encrypt
@@ -529,7 +530,7 @@ def add_output(
         id=encryption.url_token(12),
         user_id=user_id,
         name=name,
-        type="application/pdf",
+        type="application/pdf" if is_pdf else "text/plain",
         size=size,
         chunks=chunk_count(size),
         received=chunk_count(size),
@@ -541,7 +542,8 @@ def add_output(
         kind=KIND_OUTPUT,
         run_id=run_id,
         source_id=source_id,
-        pdf_state=PDF_OK,
+        pdf_state=PDF_OK if is_pdf else PDF_INVALID,
+        pdf_error="" if is_pdf else "not_pdf",
         pdf=pdf,
         expires_at=expires_at,
     )

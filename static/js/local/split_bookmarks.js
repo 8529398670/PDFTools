@@ -201,7 +201,7 @@ const LocalSplit = {
     // The outline, as new objects after the highest the file has.
     let next = header.maxobjectid;
     const make = () => ( ++next ) + " 0 R";
-    const tree = this.outline( section );
+    const tree = section.tree || this.outline( section );
     if ( tree.length ) {
       const rootRef = objects.trailer.value[ "/Root" ];
       const outlinesRef = make();
@@ -353,6 +353,19 @@ class LocalQpdf {
   // ahead of time (OpfsFS, in the worker). Nothing to do anywhere else.
   async prepare( path ) {
     if ( this.preparer ) await this.preparer( path );
+  }
+
+  // source with the changes in update (qpdf JSON, as WmPdf.update answers
+  // it) applied, at target.
+  async update( source , update , target ) {
+    const file = "/tmp/qpdf-changes.json";
+    await this.prepare( target );
+    this.write( file , JSON.stringify( update ) );
+    try {
+      this.ok( [ source , "--update-from-json=" + file , "--decode-level=none" , "--object-streams=preserve" , target ] );
+    } finally {
+      this.remove( file );
+    }
   }
 
   write( path , text ) {

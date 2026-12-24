@@ -121,6 +121,12 @@ def _checked_steps(steps: list[Step]) -> list[dict[str, Any]]:
             options = parse_options(action, step.options)
         except ActionError as refusal:
             raise Refused(400, f"step {index + 1}: {refusal}") from None
+        if action.several is not None:
+            raise Refused(400, f"step {index + 1}: {action.name} joins several files, which a chain does not have")
+        if action.secrets:
+            raise Refused(400, f"step {index + 1}: {action.name} takes a password, which a chain would have to keep")
+        if not action.makes_pdf and index < len(steps) - 1:
+            raise Refused(400, f"step {index + 1}: {action.name} makes no PDF, so it has to be the last step")
         if getattr(options, "mode", "") == "check":
             # A check makes no file, so no step could follow it.
             raise Refused(400, f"step {index + 1}: a chain cannot check, only remove")
@@ -148,7 +154,7 @@ def start_chains(request: Request, body: StartChains) -> StartChainsReply:
         if file is None or file.deleted or file.user_id != user.id or file.state != file_models.READY:
             skipped.append(ChainSkipped(file_id=file_id, error="no such file"))
             continue
-        if file.pdf_state != file_models.PDF_OK:
+        if not first.takes(file.pdf_state, file.pdf_error):
             skipped.append(ChainSkipped(file_id=file_id, error="not_readable"))
             continue
         if first.needs_bookmarks and not (file.pdf or {}).get("bookmarks"):

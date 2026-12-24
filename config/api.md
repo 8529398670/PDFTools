@@ -4088,6 +4088,7 @@ Refused: this server keeps no sessions
 | Method | Path | Summary | Who may call |
 |---|---|---|---|
 | GET | [`/api/actions`](#get-apiactions) | What can be done to a PDF | browser session or API key, anyone signed in |
+| POST | [`/api/actions/{action}/join`](#post-apiactionsactionjoin) | Join several files into one PDF | browser session or API key, anyone signed in |
 | POST | [`/api/actions/{action}/start`](#post-apiactionsactionstart) | Start an action on many PDFs | browser session or API key, anyone signed in |
 | POST | [`/api/files/{file_id}/actions/{action}`](#post-apifilesfile_idactionsaction) | Start an action on a PDF | browser session or API key, anyone signed in |
 | GET | [`/api/runs`](#get-apiruns) | List your runs | browser session or API key, anyone signed in |
@@ -4118,8 +4119,59 @@ Each action and its options with their defaults. Words for them are in language.
 |---|---|---|---|---|
 | `actions` | array of object | yes |  |  |
 | `actions[].defaults` | object | yes |  | Every option and the value it has unless one is sent. |
+| `actions[].fewest_files` | integer | yes |  | For an action that joins several files in one run: the fewest it takes, else 0. Start it with POST /api/actions/{action}/join. |
+| `actions[].most_files` | integer | yes |  | And the most, else 0. |
 | `actions[].name` | string | yes |  |  |
 | `actions[].needs_bookmarks` | boolean | yes |  |  |
+
+### POST /api/actions/{action}/join
+
+Join several files into one PDF
+
+Queues one run on all the files together and answers it. images_to_pdf takes JPEG and PNG files, uploaded like any other; the rest take PDFs. A wrong number of files, or an action that takes one at a time, is a 400; a file it cannot use is a 409.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`actions_join`](mcp.md#actions_join) |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `action` | path | string | yes |  | An action that joins files: merge, alternate_mix, visual_combine or images_to_pdf. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `file_ids` | array of string | yes |  | Your imported files, in the order to join them. |
+| `options` | object | no |  | The action's options; any left out take their default. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `action` | string | yes |  |  |
+| `chain_id` | string | yes |  | The chain this run is a step of, or empty. |
+| `created_at` | string (date-time) | yes |  |  |
+| `file_id` | string | yes |  |  |
+| `file_name` | string | yes |  |  |
+| `files_in` | integer | yes |  | How many files it ran on: file_id, and the rest it joined. |
+| `finished_at` | string (date-time) or null | yes |  |  |
+| `id` | string | yes |  |  |
+| `message` | string | yes |  | Why it failed, as a code. |
+| `options` | object | yes |  | What it ran with. Passwords are always blank. |
+| `output_bytes` | integer | yes |  |  |
+| `outputs` | integer | yes |  | How many of the files it made are still here. |
+| `progress` | number | yes |  | 0 to 1. |
+| `result` | object | yes |  | What it reported when done, such as how many sections. |
+| `started_at` | string (date-time) or null | yes |  |  |
+| `state` | string | yes | one of `queued`, `running`, `done`, `failed`, `cancelled` |  |
+| `step` | string | yes |  | What it is doing now: the file it is writing. |
+| `step_index` | integer | yes |  | Which step of its chain, from 0. |
 
 ### POST /api/actions/{action}/start
 
@@ -4131,7 +4183,7 @@ One run per file, in one request: what a dropped folder needs. A file that canno
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
 | MCP tool | [`actions_start_many`](mcp.md#actions_start_many) |
-| Errors | 400, 401, 403, 404, 429, 503 |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
 
@@ -4157,10 +4209,11 @@ One run per file, in one request: what a dropped folder needs. A file that canno
 | `runs[].created_at` | string (date-time) | yes |  |  |
 | `runs[].file_id` | string | yes |  |  |
 | `runs[].file_name` | string | yes |  |  |
+| `runs[].files_in` | integer | yes |  | How many files it ran on: file_id, and the rest it joined. |
 | `runs[].finished_at` | string (date-time) or null | yes |  |  |
 | `runs[].id` | string | yes |  |  |
 | `runs[].message` | string | yes |  | Why it failed, as a code. |
-| `runs[].options` | object | yes |  |  |
+| `runs[].options` | object | yes |  | What it ran with. Passwords are always blank. |
 | `runs[].output_bytes` | integer | yes |  |  |
 | `runs[].outputs` | integer | yes |  | How many of the files it made are still here. |
 | `runs[].progress` | number | yes |  | 0 to 1. |
@@ -4177,7 +4230,7 @@ One run per file, in one request: what a dropped folder needs. A file that canno
 
 Start an action on a PDF
 
-Queues a run and answers it. A file that is not a readable PDF, or one with no bookmarks for an action that needs them, is a 409.
+Queues a run and answers it. A file that is not a readable PDF, or one with no bookmarks for an action that needs them, is a 409. So is an action that joins several files: see POST /api/actions/{action}/join.
 
 |  |  |
 |---|---|
@@ -4208,10 +4261,11 @@ Queues a run and answers it. A file that is not a readable PDF, or one with no b
 | `created_at` | string (date-time) | yes |  |  |
 | `file_id` | string | yes |  |  |
 | `file_name` | string | yes |  |  |
+| `files_in` | integer | yes |  | How many files it ran on: file_id, and the rest it joined. |
 | `finished_at` | string (date-time) or null | yes |  |  |
 | `id` | string | yes |  |  |
 | `message` | string | yes |  | Why it failed, as a code. |
-| `options` | object | yes |  |  |
+| `options` | object | yes |  | What it ran with. Passwords are always blank. |
 | `output_bytes` | integer | yes |  |  |
 | `outputs` | integer | yes |  | How many of the files it made are still here. |
 | `progress` | number | yes |  | 0 to 1. |
@@ -4254,10 +4308,11 @@ Newest first unless sorted: each run, how far it has got, and how many files it 
 | `runs[].created_at` | string (date-time) | yes |  |  |
 | `runs[].file_id` | string | yes |  |  |
 | `runs[].file_name` | string | yes |  |  |
+| `runs[].files_in` | integer | yes |  | How many files it ran on: file_id, and the rest it joined. |
 | `runs[].finished_at` | string (date-time) or null | yes |  |  |
 | `runs[].id` | string | yes |  |  |
 | `runs[].message` | string | yes |  | Why it failed, as a code. |
-| `runs[].options` | object | yes |  |  |
+| `runs[].options` | object | yes |  | What it ran with. Passwords are always blank. |
 | `runs[].output_bytes` | integer | yes |  |  |
 | `runs[].outputs` | integer | yes |  | How many of the files it made are still here. |
 | `runs[].progress` | number | yes |  | 0 to 1. |
@@ -4334,10 +4389,11 @@ The run and the files it made, in order.
 | `file_id` | string | yes |  |  |
 | `file_name` | string | yes |  |  |
 | `files` | array of [`File`](#file) | yes |  |  |
+| `files_in` | integer | yes |  | How many files it ran on: file_id, and the rest it joined. |
 | `finished_at` | string (date-time) or null | yes |  |  |
 | `id` | string | yes |  |  |
 | `message` | string | yes |  | Why it failed, as a code. |
-| `options` | object | yes |  |  |
+| `options` | object | yes |  | What it ran with. Passwords are always blank. |
 | `output_bytes` | integer | yes |  |  |
 | `outputs` | integer | yes |  | How many of the files it made are still here. |
 | `progress` | number | yes |  | 0 to 1. |
@@ -4431,7 +4487,7 @@ Text, as `application/zip`.
 
 Start a cancelled or failed run again
 
-Queues the run again from the beginning, on the same file with the same options. A run that is queued, running or done, one whose PDF is gone, or a step of a chain (restart the chain instead), is a 409.
+Queues the run again from the beginning, on the same file with the same options. A run that is queued, running or done, one whose PDF is gone, one that took a password (it is not kept: start the action anew), or a step of a chain (restart the chain instead), is a 409.
 
 |  |  |
 |---|---|
@@ -4460,10 +4516,11 @@ Queues the run again from the beginning, on the same file with the same options.
 | `created_at` | string (date-time) | yes |  |  |
 | `file_id` | string | yes |  |  |
 | `file_name` | string | yes |  |  |
+| `files_in` | integer | yes |  | How many files it ran on: file_id, and the rest it joined. |
 | `finished_at` | string (date-time) or null | yes |  |  |
 | `id` | string | yes |  |  |
 | `message` | string | yes |  | Why it failed, as a code. |
-| `options` | object | yes |  |  |
+| `options` | object | yes |  | What it ran with. Passwords are always blank. |
 | `output_bytes` | integer | yes |  |  |
 | `outputs` | integer | yes |  | How many of the files it made are still here. |
 | `progress` | number | yes |  | 0 to 1. |
@@ -4506,10 +4563,11 @@ Brings back a run you deleted, with its files, while they are still in the bin.
 | `created_at` | string (date-time) | yes |  |  |
 | `file_id` | string | yes |  |  |
 | `file_name` | string | yes |  |  |
+| `files_in` | integer | yes |  | How many files it ran on: file_id, and the rest it joined. |
 | `finished_at` | string (date-time) or null | yes |  |  |
 | `id` | string | yes |  |  |
 | `message` | string | yes |  | Why it failed, as a code. |
-| `options` | object | yes |  |  |
+| `options` | object | yes |  | What it ran with. Passwords are always blank. |
 | `output_bytes` | integer | yes |  |  |
 | `outputs` | integer | yes |  | How many of the files it made are still here. |
 | `progress` | number | yes |  | 0 to 1. |
@@ -4667,10 +4725,11 @@ The chain, every run of its steps, and the files its last step made.
 | `step_runs[].created_at` | string (date-time) | yes |  |  |
 | `step_runs[].file_id` | string | yes |  |  |
 | `step_runs[].file_name` | string | yes |  |  |
+| `step_runs[].files_in` | integer | yes |  | How many files it ran on: file_id, and the rest it joined. |
 | `step_runs[].finished_at` | string (date-time) or null | yes |  |  |
 | `step_runs[].id` | string | yes |  |  |
 | `step_runs[].message` | string | yes |  | Why it failed, as a code. |
-| `step_runs[].options` | object | yes |  |  |
+| `step_runs[].options` | object | yes |  | What it ran with. Passwords are always blank. |
 | `step_runs[].output_bytes` | integer | yes |  |  |
 | `step_runs[].outputs` | integer | yes |  | How many of the files it made are still here. |
 | `step_runs[].progress` | number | yes |  | 0 to 1. |

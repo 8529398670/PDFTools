@@ -182,6 +182,31 @@ class WmPdf {
     return ref;
   }
 
+  // A stream's data from a file in qpdf's file system, already packed the way
+  // its dictionary's /Filter says.
+  setFile( ref , file ) {
+    const found = this.entry( ref );
+    found.rewritten = false;
+    found.datafile = file;
+    delete found.stream.dict[ "/Length" ];
+    this.changed.add( ref );
+  }
+
+  files() {
+    return Object.values( this.objects ).map( ( entry ) => entry.datafile ).filter( Boolean );
+  }
+
+  // A page's own entry, or the one the page tree gives it. Null for none.
+  inherited( pageRef , key ) {
+    let node = pageRef;
+    for ( let depth = 0 ; node !== null && depth < 64 ; depth++ ) {
+      const value = this.get( node , key );
+      if ( value !== null ) return value;
+      node = this.raw( node , "/Parent" );
+    }
+    return null;
+  }
+
   // The objects changed, as qpdf --update-from-json takes them. A stream
   // whose data did not change goes without it, which leaves its data alone.
   update() {
@@ -191,7 +216,8 @@ class WmPdf {
       if ( !found ) continue;
       if ( found.stream ) {
         const stream = { dict: found.stream.dict || {} };
-        if ( found.rewritten ) stream.data = found.stream.data;
+        if ( found.datafile ) stream.datafile = found.datafile;
+        else if ( found.rewritten ) stream.data = found.stream.data;
         out[ "obj:" + ref ] = { stream };
       } else {
         out[ "obj:" + ref ] = { value: found.value };

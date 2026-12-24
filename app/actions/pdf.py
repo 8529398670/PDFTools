@@ -24,14 +24,14 @@ class NotAPDFError(Exception):
     """The message is a code, worded in language.yaml (pdf.errors.*)."""
 
 
-def open_pdf(path: Path) -> pikepdf.Pdf:
+def open_pdf(path: Path, password: str = "") -> pikepdf.Pdf:
     """Open for reading. A file that is not a PDF, or needs a password to
     open, raises NotAPDFError with the reason's code."""
     with path.open("rb") as handle:
         if b"%PDF-" not in handle.read(1024):
             raise NotAPDFError("not_pdf")
     try:
-        return pikepdf.open(path)
+        return pikepdf.open(path, password=password)
     except pikepdf.PasswordError:
         raise NotAPDFError("password") from None
     except pikepdf.PdfError:

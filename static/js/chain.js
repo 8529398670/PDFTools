@@ -65,6 +65,12 @@ const Chain = {
     this.edit( this.list.length , { action: action , options: ToolOptions.merged( action ) } );
   },
 
+  // Why the steps cannot run in this order, or "".
+  problem() {
+    const early = this.list.slice( 0 , -1 ).find( ( step ) => ToolOptions.last.includes( step.action ) );
+    return early ? I18n.get( "chain.last_only" ).replace( "{tool}" , ToolOptions.name( early.action ) ) : "";
+  },
+
   move( index , by ) {
     const to = index + by;
     if ( to < 0 || to >= this.list.length ) return;

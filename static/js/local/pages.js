@@ -49,6 +49,12 @@ const LocalPages = {
     return base.toLowerCase().endsWith( ".pdf" ) ? base.slice( 0 , -4 ) : ( base || "document" );
   },
 
+  // pages.bare: without its extension, whatever kind of file it is.
+  bare( name ) {
+    const base = String( name || "" ).split( "/" ).pop();
+    return base.replace( /\.[^.]*$/ , "" ) || base || "document";
+  },
+
   size( qpdf , path ) {
     return qpdf.module.FS.stat( path ).size;
   },

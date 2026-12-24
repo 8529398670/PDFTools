@@ -588,13 +588,18 @@ const Dom = {
     if ( field.maxLength ) input.maxLength = field.maxLength;
     if ( field.min != null ) input.min = field.min;
     if ( field.max != null ) input.max = field.max;
+    if ( field.step != null ) input.step = field.step;
+    if ( field.autocomplete ) input.autocomplete = field.autocomplete;
     if ( field.value != null ) input.value = field.value;
+    const element = assemble( [ this.el( "label" , { class: "form-label" , text: field.label , attrs: { for: id } } ) , input ] );
+    if ( type === "password" ) this.revealable( input );
     return {
       name: field.name,
-      element: assemble( [ this.el( "label" , { class: "form-label" , text: field.label , attrs: { for: id } } ) , input ] ),
+      element: element,
       read: () => {
         if ( type === "number" ) return input.value === "" ? null : Number( input.value );
-        return type === "select" ? input.value : input.value.trim();
+        // A password is taken as typed, spaces and all.
+        return type === "select" || type === "password" ? input.value : input.value.trim();
       },
     };
   },

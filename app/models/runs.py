@@ -1,5 +1,9 @@
-"""One action run on one file: which action, with which options, how far it
-has got, and the files it made (files with kind "output" and this run's id).
+"""One action run on one file, or on several it joins: which action, with
+which options, how far it has got, and the files it made (files with kind
+"output" and this run's id).
+
+Passwords among its options (Action.secrets) are not in options: they are
+sealed in secret, which is emptied the moment the run ends, however it ends.
 
 A run is queued when someone starts it, and the queue is this bucket: a
 worker (app/core/run_worker.py, in the web server or in its own process,
@@ -17,6 +21,7 @@ BUCKET_META, which the web server watches to tell open pages (runner.py).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import json
 import time
 from datetime import datetime, timedelta
 from typing import Any
@@ -64,6 +69,14 @@ class Run:
     # A step of a chain (app/models/chains.py): which, and which step from 0.
     chain_id: str = ""
     step_index: int = 0
+    # The other files it joins, after file_id, in order.
+    more_files: list[str] = field(default_factory=list)
+    # Its passwords, sealed (seal_secrets); empty once it has ended.
+    secret: str = ""
+
+    @property
+    def file_ids(self) -> list[str]:
+        return [self.file_id, *self.more_files]
 
     @property
     def deleted(self) -> bool:
@@ -93,6 +106,8 @@ class Run:
             "cancel_requested": self.cancel_requested,
             "chain_id": self.chain_id,
             "step_index": self.step_index,
+            "more_files": self.more_files,
+            "secret": self.secret,
         }
 
     @classmethod
@@ -120,6 +135,8 @@ class Run:
             cancel_requested=bool(record.get("cancel_requested")),
             chain_id=record.get("chain_id", ""),
             step_index=int(record.get("step_index") or 0),
+            more_files=list(record.get("more_files") or []),
+            secret=record.get("secret", ""),
         )
 
 
@@ -140,8 +157,21 @@ def new_run(user_id: int, action: str, file: files.File, options: dict[str, Any]
     )
 
 
-def create_run(store: Store, user_id: int, action: str, file: files.File, options: dict[str, Any], chain_id: str = "", step_index: int = 0) -> Run:
-    run = new_run(user_id, action, file, options, chain_id, step_index)
+def seal_secrets(store: Store, secrets: dict[str, Any]) -> str:
+    """A run's passwords, for its record. Sealed on their own, since
+    server.encrypt_at_rest can be off."""
+    return encryption.xchacha_encrypt_string(encryption.subkey(store.root, encryption.PURPOSE_RUNS), json.dumps(secrets)) if secrets else ""
+
+
+def open_secrets(store: Store, run: Run) -> dict[str, Any]:
+    return json.loads(encryption.xchacha_decrypt_string(encryption.subkey(store.root, encryption.PURPOSE_RUNS), run.secret)) if run.secret else {}
+
+
+def create_run(store: Store, user_id: int, action: str, file: files.File, options: dict[str, Any],
+               more_files: list[str] | None = None, secrets: dict[str, Any] | None = None) -> Run:
+    run = new_run(user_id, action, file, options)
+    run.more_files = list(more_files or [])
+    run.secret = seal_secrets(store, secrets or {})
     store.put(BUCKET_RUNS, run.id, run.to_record())
     bump_work(store)
     return run
@@ -174,6 +204,8 @@ def update(store: Store, run_id: str, **changes: Any) -> Run | None:
     def mutate(record: Record) -> None:
         for name, value in changes.items():
             record[name] = to_iso(value) if isinstance(value, datetime) else value
+        if record.get("state") in FINISHED:
+            record["secret"] = ""
 
     record = store.update_value(BUCKET_RUNS, run_id, mutate)
     bump_work(store)
@@ -250,7 +282,7 @@ def request_cancel(store: Store, run_id: str) -> Run | None:
 
     def mutate(record: Record) -> None:
         if record.get("state") == QUEUED:
-            record.update(state=CANCELLED, finished_at=to_iso(utc_now()), cancel_requested=False)
+            record.update(state=CANCELLED, finished_at=to_iso(utc_now()), cancel_requested=False, secret="")
         elif record.get("state") == RUNNING:
             record["cancel_requested"] = True
 

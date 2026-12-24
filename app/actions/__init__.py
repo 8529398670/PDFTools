@@ -1,6 +1,6 @@
 """Actions: what can be done to an imported PDF. Each is one module here,
 registered in ACTIONS below, and run by the runner (app/core/runner.py) in a
-worker thread, one run per file.
+worker thread, one run per file (or one for several files it joins).
 
 An action is:
 
@@ -28,7 +28,7 @@ scripts/check_local_split.py for split_bookmarks, run by the tests.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
@@ -44,6 +44,14 @@ class Cancelled(Exception):
     """Raised by context.check() once the run has been cancelled."""
 
 
+@dataclass(frozen=True)
+class Source:
+    """One file a run works on: a readable path to it, and its own name."""
+
+    path: Path
+    name: str
+
+
 @dataclass
 class Context:
     """What an action gets. Built by the runner for one run."""
@@ -57,6 +65,9 @@ class Context:
     progress: Callable[[float, str], None]
     cancelled: Callable[[], bool]
     add_output: Callable[[str, Path, dict[str, Any]], None]
+    # Every file of the run, in the order given, for an action that takes
+    # several (Action.several); source is the first of them.
+    sources: list[Source] = field(default_factory=list)
 
     def check(self) -> None:
         if self.cancelled():
@@ -74,13 +85,36 @@ class Action:
     # it, even when the upload is to go once used (remove_watermarks' check,
     # which a remove run on the same file follows).
     keeps_upload: Callable[[Any], bool] = lambda options: False
+    # The fewest and the most files one run joins. None: one file a run.
+    several: tuple[int, int] | None = None
+    # Which failed first looks (File.pdf_error) do not stop it: repair takes
+    # a damaged file, unprotect one that needs a password.
+    accepts: tuple[str, ...] = ()
+    # Options that are passwords. They are kept off the run's record, sealed
+    # beside it only until it ends (app/models/runs.py), and never answered.
+    secrets: tuple[str, ...] = ()
+    # Whether what it makes is a PDF, so a chain can go on from it.
+    makes_pdf: bool = True
+
+    def takes(self, pdf_state: str, pdf_error: str) -> bool:
+        """Whether a file whose first look ended like this can be its source."""
+        return pdf_state == "ok" or (pdf_state == "invalid" and pdf_error in self.accepts)
 
 
 def _registry() -> dict[str, Action]:
-    from app.actions import compress, delete_pages, extract_pages, remove_watermarks, rotate, split_bookmarks, split_pages
+    from app.actions import (
+        alternate_mix, compress, crop, delete_pages, extract_pages, extract_text, grayscale, images_to_pdf, merge,
+        protect, remove_watermarks, repair, rotate, split_bookmarks, split_pages, split_size, split_text, unprotect,
+        visual_combine,
+    )
 
-    actions = [extract_pages.ACTION, delete_pages.ACTION, split_bookmarks.ACTION, split_pages.ACTION, rotate.ACTION, compress.ACTION, remove_watermarks.ACTION]
-    return {action.name: action for action in actions}
+    modules = (
+        extract_pages, delete_pages, split_bookmarks, split_pages, split_size, split_text,
+        alternate_mix, visual_combine, merge,
+        extract_text, grayscale, images_to_pdf,
+        rotate, compress, remove_watermarks, crop, protect, unprotect, repair,
+    )
+    return {module.ACTION.name: module.ACTION for module in modules}
 
 
 ACTIONS: dict[str, Action] = _registry()
@@ -109,3 +143,11 @@ def parse_options(action: Action, raw: dict[str, Any]) -> msgspec.Struct:
 
 def options_record(options: msgspec.Struct) -> dict[str, Any]:
     return msgspec.to_builtins(options)
+
+
+def split_secrets(action: Action, options: msgspec.Struct) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The options as a run's record keeps them, with every password blank,
+    and the passwords by themselves."""
+    record = options_record(options)
+    secrets = {name: record[name] for name in action.secrets if record[name]}
+    return {**record, **{name: "" for name in action.secrets}}, secrets

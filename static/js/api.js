@@ -335,6 +335,9 @@ const Api = {
   startActionMany( fileIds , action , options ) {
     return this.post( "/api/actions/" + encodeURIComponent( action ) + "/start" , { file_ids: fileIds , options: options } );
   },
+  joinFiles( fileIds , action , options ) {
+    return this.post( "/api/actions/" + encodeURIComponent( action ) + "/join" , { file_ids: fileIds , options: options } );
+  },
   runs( offset , params )      { return this.request( "/api/runs" + this.query( { offset: offset , ...params } ) ); },
   run( id )                    { return this.request( "/api/runs/" + encodeURIComponent( id ) ); },
   cancelRun( id )              { return this.post( "/api/runs/" + encodeURIComponent( id ) + "/cancel" ); },

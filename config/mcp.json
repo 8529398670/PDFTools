@@ -147,6 +147,46 @@
       "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Join several files into one PDF"
+      },
+      "description": "Queues one run on all the files together and answers it. images_to_pdf takes JPEG and PNG files, uploaded like any other; the rest take PDFs. A wrong number of files, or an action that takes one at a time, is a 400; a file it cannot use is a 409. Follow it with runs_get until its state is done, then runs_download_url.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "An action that joins files: merge, alternate_mix, visual_combine or images_to_pdf.",
+            "type": "string"
+          },
+          "file_ids": {
+            "description": "Your imported files, in the order to join them.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "options": {
+            "description": "The action's options; any left out take their default.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "action",
+          "file_ids"
+        ],
+        "type": "object"
+      },
+      "name": "actions_join",
+      "route": "POST /api/actions/{action}/join",
+      "title": "Join several files into one PDF"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
         "readOnlyHint": true,
         "title": "What can be done to a PDF"
       },
@@ -168,7 +208,7 @@
         "readOnlyHint": false,
         "title": "Start an action on a PDF"
       },
-      "description": "Queues a run and answers it. A file that is not a readable PDF, or one with no bookmarks for an action that needs them, is a 409. Follow it with runs_get until its state is done, then runs_download_url.",
+      "description": "Queues a run and answers it. A file that is not a readable PDF, or one with no bookmarks for an action that needs them, is a 409. So is an action that joins several files: see POST /api/actions/{action}/join. Follow it with runs_get until its state is done, then runs_download_url.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3445,7 +3485,7 @@
         "readOnlyHint": false,
         "title": "Start a cancelled or failed run again"
       },
-      "description": "Queues the run again from the beginning, on the same file with the same options. A run that is queued, running or done, one whose PDF is gone, or a step of a chain (restart the chain instead), is a 409.",
+      "description": "Queues the run again from the beginning, on the same file with the same options. A run that is queued, running or done, one whose PDF is gone, one that took a password (it is not kept: start the action anew), or a step of a chain (restart the chain instead), is a 409.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

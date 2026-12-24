@@ -11,9 +11,10 @@
 //   Blobs, one at a time.
 //
 // Messages in:  { type: "inspect" , file }
-//               { type: "run" , file , steps: [ { action , options } ] , store , batch , job }
+//               { type: "run" , files , steps: [ { action , options } ] , store , batch , job }
 //               One step is a tool on its own; more are a chain, each step run
 //               on every file the step before made (a split's sections, say).
+//               files is one PDF, or the several a tool such as merge joins.
 // Messages out: { type: "info" , info }  { type: "progress" , fraction , name }
 //               { type: "output" , name , meta , size , stored: [ job , key ] | blob }
 //               (the last step's files only: a chain's in-between files stay
@@ -22,7 +23,11 @@
 importScripts( "/vendor/qpdf/qpdf.js" , "/js/local/split_bookmarks.js" , "/js/local/opfs_fs.js" ,
   "/js/local/pages.js" , "/js/local/cut.js" , "/js/local/extract_pages.js" , "/js/local/delete_pages.js" , "/js/local/split_pages.js" ,
   "/js/local/rotate.js" , "/js/local/compress.js" ,
-  "/js/local/wm_core.js" , "/js/local/remove_watermarks.js" );
+  "/js/local/wm_core.js" , "/js/local/remove_watermarks.js" , "/js/local/text.js" ,
+  "/js/local/split_size.js" , "/js/local/split_text.js" , "/js/local/extract_text.js" ,
+  "/js/local/merge.js" , "/js/local/alternate_mix.js" , "/js/local/visual_combine.js" ,
+  "/js/local/images_to_pdf.js" , "/js/local/grey_jpeg.js" , "/js/local/grayscale.js" ,
+  "/js/local/crop.js" , "/js/local/protect.js" , "/js/local/unprotect.js" , "/js/local/repair.js" );
 
 // Each tool's browser twin, by action name. run( qpdf , source , work ,
 // options , hooks , sourceName ) answers the action's result.
@@ -34,6 +39,18 @@ const TOOLS = {
   rotate: ( ...args ) => LocalRotate.run( ...args ),
   compress: ( ...args ) => LocalCompress.run( ...args ),
   remove_watermarks: ( ...args ) => LocalWatermarks.run( ...args ),
+  split_size: ( ...args ) => LocalSplitSize.run( ...args ),
+  split_text: ( ...args ) => LocalSplitText.run( ...args ),
+  merge: ( ...args ) => LocalMerge.run( ...args ),
+  alternate_mix: ( ...args ) => LocalAlternateMix.run( ...args ),
+  visual_combine: ( ...args ) => LocalVisualCombine.run( ...args ),
+  extract_text: ( ...args ) => LocalExtractText.run( ...args ),
+  grayscale: ( ...args ) => LocalGrayscale.run( ...args ),
+  images_to_pdf: ( ...args ) => LocalImages.run( ...args ),
+  crop: ( ...args ) => LocalCrop.run( ...args ),
+  protect: ( ...args ) => LocalProtect.run( ...args ),
+  unprotect: ( ...args ) => LocalUnprotect.run( ...args ),
+  repair: ( ...args ) => LocalRepair.run( ...args ),
 };
 
 let qpdfReady = null;
@@ -49,13 +66,15 @@ function qpdf() {
   return qpdfReady;
 }
 
-// The file at /in/<its name>, for as long as run takes.
-async function withFile( file , run ) {
+// The files at /in/<number>-<name>, for as long as run takes: run( qpdf ,
+// sources ), each source a { path , name }. Numbered, since two files from
+// different folders may share a name.
+async function withFiles( files , run ) {
   const loaded = await qpdf();
   const FS = loaded.module.FS;
-  FS.mount( FS.filesystems.WORKERFS , { files: [ file ] } , "/in" );
+  FS.mount( FS.filesystems.WORKERFS , { blobs: files.map( ( file , index ) => ( { name: index + "-" + file.name , data: file } ) ) } , "/in" );
   try {
-    return await run( loaded , "/in/" + file.name );
+    return await run( loaded , files.map( ( file , index ) => ( { path: "/in/" + index + "-" + file.name , name: file.name } ) ) );
   } finally {
     FS.unmount( "/in" );
   }
@@ -95,7 +114,7 @@ async function runSteps( message ) {
   const steps = message.steps || [];
   for ( const step of steps ) if ( !TOOLS[ step.action ] ) throw new Error( "unknown_action" );
   const folder = await store( message );
-  await withFile( message.file , async ( loaded , source ) => {
+  await withFiles( message.files , async ( loaded , sources ) => {
     const FS = loaded.module.FS;
     let work = "/work";
     let disk = null;
@@ -109,7 +128,7 @@ async function runSteps( message ) {
     // A chain's in-between files, removed when it ends.
     const between = [];
     try {
-      let inputs = [ { path: source , name: message.file.name } ];
+      let inputs = [ sources[ 0 ] ];
       const results = [];
       for ( let index = 0 ; index < steps.length ; index++ ) {
         const last = index === steps.length - 1;
@@ -120,6 +139,7 @@ async function runSteps( message ) {
           const share = 1 / steps.length / inputs.length;
           const base = index / steps.length + at * share;
           const hooks = {
+            sources: index === 0 ? sources : [ input ],
             prefix: steps.length > 1 ? "s" + index + "-" + at + "-" : "",
             progress: ( fraction , name ) => postMessage( { type: "progress" , fraction: base + fraction * share , name } ),
             cancelled: () => false,
@@ -131,7 +151,7 @@ async function runSteps( message ) {
                 const key = await disk.release( path );
                 postMessage( { type: "output" , name , meta , stored: [ message.job , key ] , size: disk.root.contents[ key ].size } );
               } else {
-                const blob = new Blob( [ bytesOf( FS , path ) ] , { type: "application/pdf" } );
+                const blob = new Blob( [ bytesOf( FS , path ) ] , { type: /\.pdf$/i.test( name ) ? "application/pdf" : "text/plain" } );
                 FS.unlink( path );
                 postMessage( { type: "output" , name , meta , blob , size: blob.size } );
               }
@@ -160,7 +180,17 @@ self.onmessage = async ( event ) => {
   const message = event.data;
   try {
     if ( message.type === "inspect" ) {
-      const info = await withFile( message.file , ( loaded , source ) => LocalSplit.inspect( loaded , source ) );
+      const info = await withFiles( [ message.file ] , ( loaded , sources ) => {
+        const found = LocalSplit.inspect( loaded , sources[ 0 ].path );
+        // How each page starts, to tell them apart by (js/arrange.js).
+        if ( message.words ) {
+          try {
+            const read = LocalText.reader( LocalText.load( loaded , sources[ 0 ].path ) );
+            found.words = Array.from( { length: Math.min( found.pages , 500 ) } , ( _ , index ) => read( index ).slice( 0 , 240 ) );
+          } catch ( error ) { /* the pages go by number alone */ }
+        }
+        return found;
+      } );
       postMessage( { type: "info" , info } );
     } else if ( message.type === "run" ) {
       await runSteps( message );

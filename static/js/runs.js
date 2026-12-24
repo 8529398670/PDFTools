@@ -123,6 +123,7 @@ const Runs = {
       const notes = [];
       if ( one.result.folded ) notes.push( I18n.get( "runs.folded" ).replace( "{count}" , one.result.folded ) );
       if ( one.result.nowhere ) notes.push( I18n.get( "runs.nowhere" ).replace( "{count}" , one.result.nowhere ) );
+      notes.push( ...Local.toolNotes( one.action , one.result ) );
       if ( this.hasFindings( one ) ) notes.push( Watermarks.note( one.result , "runs" ) );
       if ( notes.length ) children.push( Dom.el( "div" , { class: "small text-body-secondary" , text: notes.join( " " ) } ) );
     }
@@ -157,7 +158,8 @@ const Runs = {
       attrs: { "data-write": "" },
     } ) : null;
     // A chain's step starts again with its chain, on the chain's screen.
-    const restart = [ "cancelled" , "failed" ].includes( one.state ) && !one.chain_id ? Dom.el( "button" , {
+    // A password is not kept, so a run that took one cannot start again.
+    const restart = [ "cancelled" , "failed" ].includes( one.state ) && !one.chain_id && !ToolOptions.secrets[ one.action ] ? Dom.el( "button" , {
       class: "btn btn-sm btn-outline-primary",
       children: [
         Dom.el( "i" , { class: "bi bi-arrow-clockwise me-1" , attrs: { "aria-hidden": "true" } } ),
@@ -166,8 +168,9 @@ const Runs = {
       on: { click: () => this.restart( one ) },
       attrs: { "data-write": "" },
     } ) : null;
-    // A finished run started again on the same PDF, with other options.
-    const rerun = one.state === "done" && !one.chain_id ? Dom.el( "button" , {
+    // A finished run started again on the same PDF, with other options. Not
+    // one that joined files: that starts from its tool's screen.
+    const rerun = one.state === "done" && !one.chain_id && !ToolOptions.several[ one.action ] && ToolOptions.fields( one.action , one.options ).length ? Dom.el( "button" , {
       class: "btn btn-sm btn-outline-primary",
       children: [
         Dom.el( "i" , { class: "bi bi-sliders me-1" , attrs: { "aria-hidden": "true" } } ),
@@ -186,7 +189,7 @@ const Runs = {
       ? I18n.get( "runs.made" ).replace( "{count}" , one.outputs ).replace( "{size}" , Files.size( one.output_bytes ) )
       : "";
     return Dom.el( "tr" , { attrs: { "data-run": one.id } , children: [
-      Dom.el( "td" , { class: "text-break cell-name" , text: one.file_name } ),
+      Dom.el( "td" , { class: "text-break cell-name" , text: one.files_in > 1 ? I18n.get( "runs.and_more" ).replace( "{name}" , one.file_name ).replace( "{count}" , one.files_in - 1 ) : one.file_name } ),
       Dom.el( "td" , { text: this.actionText( one ) } ),
       Dom.el( "td" , { class: "runs-state" , children: this.stateCell( one ) } ),
       Dom.el( "td" , { class: "text-nowrap" , text: made } ),
@@ -198,7 +201,7 @@ const Runs = {
   // The run's files, listed in a row of their own under it.
   sectionsList( detail ) {
     const items = ( detail ? detail.files : [] ).map( ( file ) => Dom.el( "li" , { class: "list-group-item d-flex flex-wrap align-items-center gap-2 px-0" , children: [
-      Dom.el( "i" , { class: "bi bi-file-earmark-pdf text-body-secondary" , attrs: { "aria-hidden": "true" } } ),
+      Dom.el( "i" , { class: "bi " + ( /\.txt$/i.test( file.name ) ? "bi-file-earmark-text" : "bi-file-earmark-pdf" ) + " text-body-secondary" , attrs: { "aria-hidden": "true" } } ),
       Dom.el( "span" , { class: "text-break flex-grow-1" , text: file.name } ),
       Dom.el( "span" , { class: "small text-body-secondary text-nowrap" , text: I18n.get( "runs.section_pages" ).replace( "{count}" , file.pages ) } ),
       Dom.el( "span" , { class: "small text-body-secondary text-nowrap" , text: Files.size( file.size ) } ),
@@ -251,7 +254,7 @@ const Runs = {
     } catch ( error ) {
       file = null;
     }
-    if ( !file || file.state !== "ready" || file.pdf_state !== "ok" ) {
+    if ( !file || file.state !== "ready" || ( file.pdf_state !== "ok" && !ToolOptions.accepted( one.action , file.pdf_error ) ) ) {
       App.showError( I18n.get( "runs.rerun_gone" ) );
       return;
     }

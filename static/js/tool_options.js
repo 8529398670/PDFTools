@@ -9,13 +9,47 @@ const ToolOptions = {
     delete_pages: { pages: "" },
     split_pages: { mode: "every" , every: 1 , pages: "" },
     split_bookmarks: { level: 1 , front_matter: true , inner_bookmarks: true , numbered: true },
+    split_size: { max_mb: 10 },
+    split_text: { text: "" , match_case: false },
+    alternate_mix: { reverse: false },
+    visual_combine: { pages: [] },
+    merge: { bookmarks: true },
+    extract_text: { pages: "all" , page_marks: true },
+    grayscale: {},
+    images_to_pdf: { page: "fit" , margin: 0 },
+    crop: { top: 0 , right: 0 , bottom: 0 , left: 0 , unit: "mm" , pages: "all" },
+    protect: { open_password: "" , owner_password: "" , allow_print: true , allow_copy: true , allow_edit: true },
+    unprotect: { password: "" },
+    repair: {},
     rotate: { angle: 90 , pages: "all" },
     compress: { level: "lossless" , image_dpi: 150 },
     remove_watermarks: { mode: "remove" , phrases: [] , regexes: [] , builtin: true , min_confidence: 0.5 , detectors: [] , picked: [] },
   },
 
   // The tools a chain can hold, in the order its picker lists them.
-  chainable: [ "rotate" , "extract_pages" , "delete_pages" , "split_bookmarks" , "split_pages" , "compress" , "remove_watermarks" ],
+  chainable: [ "rotate" , "crop" , "extract_pages" , "delete_pages" , "split_bookmarks" , "split_pages" , "split_size" , "split_text" ,
+    "compress" , "grayscale" , "remove_watermarks" , "repair" , "extract_text" ],
+
+  // Tools that make no PDF, so nothing can follow them in a chain.
+  last: [ "extract_text" ],
+
+  // Tools that join several files in one run: the fewest and the most
+  // (Action.several). Their files are put in order first (js/arrange.js).
+  several: { merge: [ 2 , 500 ] , alternate_mix: [ 2 , 2 ] , visual_combine: [ 1 , 100 ] , images_to_pdf: [ 1 , 1000 ] },
+
+  // What stops other tools from reading a PDF, but not these (Action.accepts).
+  accepts: { repair: [ "damaged" , "not_pdf" ] , unprotect: [ "password" ] , images_to_pdf: [ "not_pdf" ] },
+
+  // Options that are passwords (Action.secrets): never kept for next time.
+  secrets: { protect: [ "open_password" , "owner_password" ] , unprotect: [ "password" ] },
+
+  accepted( action , error ) {
+    return ( this.accepts[ action ] || [] ).includes( error );
+  },
+
+  withoutSecrets( action , options ) {
+    return Object.assign( {} , options , Object.fromEntries( ( this.secrets[ action ] || [] ).map( ( name ) => [ name , "" ] ) ) );
+  },
 
   // How deep a chain's split may go, since it cannot look at the PDF first.
   chainLevels: 6,
@@ -50,6 +84,13 @@ const ToolOptions = {
     }
     if ( action === "rotate" ) {
       return name + " · " + I18n.get( "actions.rotate.summary" ).replace( "{angle}" , chosen.angle ).replace( "{pages}" , chosen.pages || "all" );
+    }
+    if ( action === "split_size" ) return name + " · " + I18n.get( "actions.split_size.summary" ).replace( "{size}" , chosen.max_mb );
+    if ( action === "split_text" ) return name + " · " + I18n.get( "actions.split_text.summary" ).replace( "{text}" , chosen.text );
+    if ( action === "extract_text" ) return name + " · " + I18n.get( "actions.extract_text.summary" ).replace( "{pages}" , chosen.pages || "all" );
+    if ( action === "crop" ) {
+      return name + " · " + I18n.get( "actions.crop.summary" ).replace( "{top}" , chosen.top ).replace( "{right}" , chosen.right )
+        .replace( "{bottom}" , chosen.bottom ).replace( "{left}" , chosen.left ).replace( "{unit}" , chosen.unit );
     }
     if ( action === "remove_watermarks" ) {
       if ( chosen.picked && chosen.picked.length ) return name + " · " + I18n.get( "actions.remove_watermarks.summary_picked" ).replace( "{count}" , chosen.picked.length );
@@ -100,6 +141,49 @@ const ToolOptions = {
         { name: "pages" , label: I18n.get( "options.split_at" ) , value: chosen.pages , maxLength: 500 , placeholder: "5, 12, 30" ,
           help: I18n.get( "options.split_at_help" ) },
       ];
+    }
+    const text = ( key ) => I18n.get( "options." + key );
+    const pagesField = { name: "pages" , label: text( "pages" ) , value: chosen.pages === "all" ? "" : chosen.pages , maxLength: 500 ,
+      placeholder: "1-3, 7, 10-" , help: text( "pages_help" ) };
+    if ( action === "split_size" ) {
+      return [ { name: "max_mb" , label: text( "max_mb" ) , type: "number" , min: 0.01 , max: 100000 , step: "any" , required: true , value: chosen.max_mb , help: text( "max_mb_help" ) } ];
+    }
+    if ( action === "split_text" ) {
+      return [
+        { name: "text" , label: text( "split_text" ) , value: chosen.text , required: true , maxLength: 200 , help: text( "split_text_help" ) },
+        { name: "match_case" , label: text( "match_case" ) , type: "checkbox" , value: chosen.match_case },
+      ];
+    }
+    if ( action === "alternate_mix" ) return [ { name: "reverse" , label: text( "mix_reverse" ) , type: "checkbox" , value: chosen.reverse , help: text( "mix_reverse_help" ) } ];
+    if ( action === "merge" ) return [ { name: "bookmarks" , label: text( "merge_bookmarks" ) , type: "checkbox" , value: chosen.bookmarks , help: text( "merge_bookmarks_help" ) } ];
+    if ( action === "extract_text" ) {
+      return [ pagesField , { name: "page_marks" , label: text( "page_marks" ) , type: "checkbox" , value: chosen.page_marks } ];
+    }
+    if ( action === "images_to_pdf" ) {
+      return [
+        { name: "page" , label: text( "image_page" ) , type: "select" , value: chosen.page , options: [ "fit" , "a4" , "letter" ].map( ( page ) => (
+          { value: page , label: text( "image_page_" + page ) } ) ) },
+        { name: "margin" , label: text( "image_margin" ) , type: "number" , min: 0 , max: 100 , step: "any" , value: chosen.margin },
+      ];
+    }
+    if ( action === "crop" ) {
+      return [
+        ...[ "top" , "right" , "bottom" , "left" ].map( ( side ) => (
+          { name: side , label: text( "crop_" + side ) , type: "number" , min: 0 , max: 10000 , step: "any" , value: chosen[ side ] } ) ),
+        { name: "unit" , label: text( "crop_unit" ) , type: "select" , value: chosen.unit , options: [ "mm" , "in" , "pt" ].map( ( unit ) => (
+          { value: unit , label: text( "crop_unit_" + unit ) } ) ) , help: text( "crop_help" ) },
+        pagesField,
+      ];
+    }
+    if ( action === "protect" ) {
+      return [
+        { name: "open_password" , label: text( "open_password" ) , type: "password" , maxLength: 127 , autocomplete: "new-password" , value: chosen.open_password , help: text( "open_password_help" ) },
+        { name: "owner_password" , label: text( "owner_password" ) , type: "password" , maxLength: 127 , autocomplete: "new-password" , value: chosen.owner_password , help: text( "owner_password_help" ) },
+        ...[ "allow_print" , "allow_copy" , "allow_edit" ].map( ( name ) => ( { name , label: text( name ) , type: "checkbox" , value: chosen[ name ] } ) ),
+      ];
+    }
+    if ( action === "unprotect" ) {
+      return [ { name: "password" , label: text( "password" ) , type: "password" , required: true , maxLength: 127 , autocomplete: "off" , value: chosen.password , help: text( "password_help" ) } ];
     }
     if ( action === "rotate" ) {
       return [
@@ -152,6 +236,23 @@ const ToolOptions = {
       return { mode: values.mode , every: Number( values.every ) || 1 , pages: values.mode === "at" ? this.chosenPages( values.pages ) : "" };
     }
     if ( action === "rotate" ) return { angle: Number( values.angle ) , pages: String( values.pages || "" ).trim() || "all" };
+    if ( action === "split_size" ) return { max_mb: Number( values.max_mb ) || this.defaults.split_size.max_mb };
+    if ( action === "split_text" ) {
+      if ( !values.text ) throw new Error( I18n.get( "local.errors.text_needed" ) );
+      return values;
+    }
+    if ( action === "extract_text" ) return { pages: String( values.pages || "" ).trim() || "all" , page_marks: Boolean( values.page_marks ) };
+    if ( action === "images_to_pdf" ) return { page: values.page , margin: Number( values.margin ) || 0 };
+    if ( action === "crop" ) {
+      const sides = Object.fromEntries( [ "top" , "right" , "bottom" , "left" ].map( ( side ) => [ side , Number( values[ side ] ) || 0 ] ) );
+      if ( !Object.values( sides ).some( Boolean ) ) throw new Error( I18n.get( "local.errors.margins_needed" ) );
+      return Object.assign( sides , { unit: values.unit , pages: String( values.pages || "" ).trim() || "all" } );
+    }
+    if ( action === "protect" ) {
+      if ( !values.open_password && !values.owner_password ) throw new Error( I18n.get( "local.errors.password_needed" ) );
+      if ( values.open_password === values.owner_password ) throw new Error( I18n.get( "local.errors.passwords_same" ) );
+      return values;
+    }
     if ( action === "compress" ) return { level: values.level , image_dpi: Number( values.image_dpi ) || 150 };
     if ( action === "remove_watermarks" ) {
       const lines = ( text ) => String( text || "" ).split( "\n" ).map( ( line ) => line.trim() ).filter( Boolean );
@@ -171,8 +272,12 @@ const ToolOptions = {
   // The dialog before a tool screen runs action on jobs: its options, or
   // null if it was cancelled.
   async ask( action , jobs , options ) {
+    // Nothing to ask (grayscale, repair), or already chosen on the screen
+    // (visual combine's pages).
+    if ( !this.fields( action , options , jobs ).length ) return this.merged( action , options );
     const prefix = action === "split_bookmarks" ? "split." : "options." + action + "_";
-    const title = jobs.length === 1
+    const joined = jobs.length === 1 && jobs[ 0 ].files ? jobs[ 0 ].files.length : 0;
+    const title = joined > 1 ? I18n.get( prefix + "title_many" ).replace( "{count}" , joined ) : jobs.length === 1
       ? I18n.get( prefix + "title_one" ).replace( "{name}" , jobs[ 0 ].file.name )
       : I18n.get( prefix + "title_many" ).replace( "{count}" , jobs.length );
     let chosen = null;

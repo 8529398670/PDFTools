@@ -12,6 +12,7 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 
 | Tool | Route | Who | What |
 |---|---|---|---|
+| [`actions_join`](#actions_join) | [`POST /api/actions/{action}/join`](api.md#post-apiactionsactionjoin) | any key | Join several files into one PDF |
 | [`actions_list`](#actions_list) | [`GET /api/actions`](api.md#get-apiactions) | any key | What can be done to a PDF |
 | [`actions_start`](#actions_start) | [`POST /api/files/{file_id}/actions/{action}`](api.md#post-apifilesfile_idactionsaction) | any key | Start an action on a PDF |
 | [`actions_start_many`](#actions_start_many) | [`POST /api/actions/{action}/start`](api.md#post-apiactionsactionstart) | any key | Start an action on many PDFs |
@@ -100,6 +101,24 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`set_themes`](#set_themes) | [`POST /api/account/themes`](api.md#post-apiaccountthemes) | any key | Replace your own themes |
 | [`whoami`](#whoami) | [`GET /api/me`](api.md#get-apime) | any key | Who am I |
 
+## actions_join
+
+Queues one run on all the files together and answers it. images_to_pdf takes JPEG and PNG files, uploaded like any other; the rest take PDFs. A wrong number of files, or an action that takes one at a time, is a 400; a file it cannot use is a 409. Follow it with runs_get until its state is done, then runs_download_url.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/actions/{action}/join`](api.md#post-apiactionsactionjoin) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `action` | string | yes |  | An action that joins files: merge, alternate_mix, visual_combine or images_to_pdf. |
+| `file_ids` | array of string | yes |  | Your imported files, in the order to join them. |
+| `options` | object | no |  | The action's options; any left out take their default. |
+
 ## actions_list
 
 Each action and its options with their defaults. Words for them are in language.yaml under actions.<name>.
@@ -117,7 +136,7 @@ Each action and its options with their defaults. Words for them are in language.
 
 ## actions_start
 
-Queues a run and answers it. A file that is not a readable PDF, or one with no bookmarks for an action that needs them, is a 409. Follow it with runs_get until its state is done, then runs_download_url.
+Queues a run and answers it. A file that is not a readable PDF, or one with no bookmarks for an action that needs them, is a 409. So is an action that joins several files: see POST /api/actions/{action}/join. Follow it with runs_get until its state is done, then runs_download_url.
 
 |  |  |
 |---|---|
@@ -1555,7 +1574,7 @@ Newest first unless sorted: each run, how far it has got, and how many files it 
 
 ## runs_restart
 
-Queues the run again from the beginning, on the same file with the same options. A run that is queued, running or done, one whose PDF is gone, or a step of a chain (restart the chain instead), is a 409.
+Queues the run again from the beginning, on the same file with the same options. A run that is queued, running or done, one whose PDF is gone, one that took a password (it is not kept: start the action anew), or a step of a chain (restart the chain instead), is a 409.
 
 |  |  |
 |---|---|

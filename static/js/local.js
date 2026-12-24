@@ -76,6 +76,7 @@ const Local = {
         this.picked( chosen );
       } );
     } );
+    Arrange.init();
     Dom.onPress( Dom.get( "local-cancel" ) , () => this.cancel() );
     Dom.onPress( Dom.get( "local-download-all" ) , () => this.downloadAll() );
     const keep = Dom.get( "local-keep" );
@@ -103,7 +104,15 @@ const Local = {
     if ( slot ) {
       const card = Dom.get( "local-card" );
       if ( card.parentNode !== slot ) slot.appendChild( card );
-      if ( !this.running ) this.tool = slot.getAttribute( "data-tool-slot" );
+      if ( !this.running ) {
+        this.tool = slot.getAttribute( "data-tool-slot" );
+        const images = this.tool === "images_to_pdf";
+        Dom.get( "local-pick" ).accept = images ? ".jpg,.jpeg,.png,image/jpeg,image/png" : ".pdf,application/pdf";
+        Dom.text( Dom.get( "local-drop-title" ) , I18n.get( images ? "arrange.drop_images" : "library.drop_title" ) );
+        Dom.text( Dom.get( "local-pick-label" ) , I18n.get( images ? "arrange.pick_images" : "library.pick_files" ) );
+        Dom.show( Dom.get( "local-drop-hint" ) , !images );
+        Arrange.show( this.tool );
+      }
     }
     this.paintEngine();
   },
@@ -154,6 +163,7 @@ const Local = {
     Dom.get( "local-pick-folder-button" ).disabled = this.running || empty;
     Dom.show( Dom.get( "local-keep-row" ) , this.engine( this.running ? this.steps : this.plannedSteps() ) === "server" );
     Dom.get( "local-keep" ).disabled = this.running;
+    Arrange.hold();
   },
 
   // "run" (the default), "day", or "" for the retention policy.
@@ -198,13 +208,19 @@ const Local = {
   // chosen: { file , folder } from a picker or a drop: split here, or
   // uploaded and split on the server.
   picked( chosen ) {
-    const pdfs = chosen.filter( ( item ) => Library.isPdf( item.file ) );
+    const images = this.tool === "images_to_pdf";
+    const pdfs = chosen.filter( ( item ) => images ? Library.isImage( item.file ) : Library.isPdf( item.file ) );
     const skipped = chosen.length - pdfs.length;
-    if ( skipped > 0 ) Dom.toast( I18n.get( "library.skipped" ).replace( "{count}" , skipped ) , "error" );
+    if ( skipped > 0 ) Dom.toast( I18n.get( images ? "arrange.skipped_images" : "library.skipped" ).replace( "{count}" , skipped ) , "error" );
     if ( pdfs.length === 0 || this.running ) return;
+    if ( ToolOptions.several[ this.tool ] ) {
+      Arrange.add( pdfs.map( ( item ) => item.file ) );
+      return;
+    }
     const steps = this.plannedSteps();
-    if ( steps.length === 0 ) {
-      Dom.toast( I18n.get( "chain.empty" ) , "error" );
+    const problem = this.tool !== "chain" ? "" : steps.length === 0 ? I18n.get( "chain.empty" ) : Chain.problem();
+    if ( problem ) {
+      Dom.toast( problem , "error" );
       return;
     }
     this.batchTool = this.tool;
@@ -212,6 +228,17 @@ const Local = {
     // are known now, and may already say it has to run on the server.
     if ( this.engine( steps ) === "server" ) this.startServer( pdfs , steps );
     else this.start( pdfs.map( ( item ) => item.file ) , steps );
+  },
+
+  // The files js/arrange.js put in order, as one job; picks are visual
+  // combine's pages, already options.
+  startJoined( files , picks ) {
+    if ( this.running ) return;
+    this.batchTool = this.tool;
+    const steps = [ { action: this.tool , options: null } ];
+    if ( picks ) this.lastOptions = Object.assign( {} , this.lastOptions || {} , { [ this.tool ]: { pages: picks } } );
+    if ( this.engine( steps ) === "server" ) this.startServerJoined( files , steps );
+    else this.start( files , steps , true );
   },
 
   // ---- the worker -------------------------------------------------------------
@@ -256,6 +283,7 @@ const Local = {
     if ( this.where === "server" ) {
       this.jobs.forEach( ( job ) => {
         job.cancelled = true;
+        ( job.parts || [] ).forEach( ( part ) => { part.cancelled = true; } );
         if ( job.chainId && [ "queued" , "splitting" ].includes( job.state ) ) Api.cancelChain( job.chainId ).catch( () => {} );
         else if ( job.runId && [ "queued" , "splitting" ].includes( job.state ) ) Api.cancelRun( job.runId ).catch( () => {} );
       } );
@@ -301,11 +329,12 @@ const Local = {
     this.offer();
   },
 
-  async start( files , planned ) {
-    this.begin( "device" , files.map( ( file ) => ( { file , state: "reading" , outputs: [] , fraction: 0 , name: "" } ) ) );
+  async start( files , planned , joined ) {
+    const job = ( file ) => ( { file , state: "reading" , outputs: [] , fraction: 0 , name: "" } );
+    this.begin( "device" , joined ? [ Object.assign( job( files[ 0 ] ) , { files } ) ] : files.map( job ) );
     this.batchId = Date.now() + "-" + Math.random().toString( 36 ).slice( 2 , 8 );
     await this.busy( async () => {
-      await this.inspectAll( this.needsBookmarks( planned ) );
+      await this.inspectAll( this.needsBookmarks( planned ) , planned[ 0 ].action );
       const ready = this.jobs.filter( ( job ) => job.state === "waiting" );
       const steps = ready.length && !this.cancelled ? await this.askSteps( ready , planned ) : null;
       this.steps = steps;
@@ -334,8 +363,13 @@ const Local = {
     const action = planned[ 0 ].action;
     const options = await ToolOptions.ask( action , jobs , this.lastOptions ? this.lastOptions[ action ] : null );
     if ( !options ) return null;
-    this.lastOptions = Object.assign( {} , this.lastOptions || {} , { [ action ]: options } );
+    this.remember( action , options );
     return [ { action , options } ];
+  },
+
+  // The options asked for last, offered again next time; never a password.
+  remember( action , options ) {
+    this.lastOptions = Object.assign( {} , this.lastOptions || {} , { [ action ]: ToolOptions.withoutSecrets( action , options ) } );
   },
 
   // ---- a batch on the server ---------------------------------------------------
@@ -352,7 +386,7 @@ const Local = {
     const work = async () => {
       await this.uploadAll();
       const bookmarks = this.needsBookmarks( planned );
-      await Promise.all( this.jobs.filter( ( job ) => job.state === "reading" ).map( ( job ) => this.waitRead( job , bookmarks ) ) );
+      await Promise.all( this.jobs.filter( ( job ) => job.state === "reading" ).map( ( job ) => this.waitRead( job , bookmarks , planned[ 0 ].action ) ) );
       const ready = this.jobs.filter( ( job ) => job.state === "waiting" );
       const steps = !ready.length || this.cancelled ? null : known ? planned : await this.askSteps( ready , planned );
       this.steps = steps;
@@ -380,6 +414,55 @@ const Local = {
     };
     if ( known ) await work();
     else await this.busy( work );
+  },
+
+  // One run on several files: each goes up in turn, then the server joins
+  // them.
+  async startServerJoined( files , planned ) {
+    const keep = Dom.get( "local-keep" ).value;
+    const action = planned[ 0 ].action;
+    const job = { file: files[ 0 ] , files , state: "sending" , outputs: [] , fraction: 0 , name: "" };
+    const total = files.reduce( ( sum , file ) => sum + file.size , 0 ) || 1;
+    const parts = files.map( ( file ) => ( {
+      file , folder: "" , keep , tool: true , sent: 0 , state: "sending",
+      onPaint: () => {
+        job.fraction = Math.min( 1 , parts.reduce( ( sum , part ) => sum + ( part.state === "checking" ? 0 : part.sent ) , 0 ) / total );
+        this.paintJob( job );
+      },
+    } ) );
+    // Stop has to reach the upload in hand (Library.stopped).
+    job.parts = parts;
+    this.begin( "server" , [ job ] );
+    await this.busy( async () => {
+      for ( const part of parts ) {
+        if ( this.cancelled ) break;
+        try {
+          await Library.upload( part );
+        } catch ( error ) {
+          this.setState( job , this.cancelled ? "cancelled" : "failed" , this.cancelled ? "" : "upload" );
+          return;
+        }
+      }
+      Library.refreshSoon();
+      this.setState( job , "reading" );
+      for ( const part of parts ) {
+        part.outputs = [];
+        await this.waitRead( part , false , action );
+        if ( part.state === "waiting" ) continue;
+        job.reasonFile = part.file.name;
+        this.setState( job , part.state , part.reason );
+        return;
+      }
+      this.setState( job , "waiting" );
+      this.steps = await this.askSteps( [ job ] , planned );
+      if ( !this.steps ) {
+        this.setState( job , "cancelled" );
+        return;
+      }
+      job.runId = ( await Api.joinFiles( parts.map( ( part ) => part.id ) , action , this.steps[ 0 ].options ) ).id;
+      this.setState( job , "queued" );
+      await this.follow();
+    } );
   },
 
   // Library.upload calls this for each step of an upload it sends for us;
@@ -411,13 +494,18 @@ const Local = {
 
   // Until the server has had its first look at an upload: is it a PDF, how
   // deep do its bookmarks go.
-  async waitRead( job , bookmarks ) {
+  async waitRead( job , bookmarks , action ) {
     while ( !this.cancelled ) {
       let found;
       try {
         found = await Api.file( job.id );
       } catch ( error ) {
         this.setState( job , "failed" , "upload" );
+        return;
+      }
+      if ( found.pdf_state === "invalid" && ToolOptions.accepted( action , found.pdf_error ) ) {
+        job.info = { levels: [] , bookmarks: 0 , pages: 0 };
+        this.setState( job , "waiting" );
         return;
       }
       if ( found.pdf_state === "invalid" ) {
@@ -505,8 +593,10 @@ const Local = {
 
   restartable( job ) {
     if ( this.running || ![ "cancelled" , "failed" ].includes( job.state ) ) return false;
-    if ( this.where === "server" ) return Boolean( job.runId || job.chainId );
     const steps = job.steps || this.steps;
+    // One that took a password asks for it again instead (rerunnable).
+    if ( this.takesPassword( steps ) ) return false;
+    if ( this.where === "server" ) return Boolean( job.runId || job.chainId );
     return Boolean( steps && job.info && ( !this.needsBookmarks( steps ) || job.info.bookmarks > 0 ) );
   },
 
@@ -534,7 +624,16 @@ const Local = {
   // ---- with other options ----------------------------------------------------
 
   rerunnable( job ) {
-    return !this.running && job.state === "done" && Boolean( job.file );
+    // Joined files are still listed above, to start again from there; and a
+    // tool that asks nothing would only make the same file again.
+    if ( this.running || !job.file || job.files ) return false;
+    const steps = job.steps || this.steps;
+    if ( this.batchTool !== "chain" && !ToolOptions.fields( this.batchTool , {} , [ job ] ).length ) return false;
+    return job.state === "done" || ( this.takesPassword( steps ) && [ "failed" , "cancelled" ].includes( job.state ) );
+  },
+
+  takesPassword( steps ) {
+    return Boolean( steps && steps.some( ( step ) => ToolOptions.secrets[ step.action ] ) );
   },
 
   // A finished PDF run again from its original: a tool's options asked for
@@ -555,7 +654,7 @@ const Local = {
       const action = this.batchTool;
       const options = await ToolOptions.ask( action , [ job ] , Object.assign( {} , ran.options || {} , { picked: [] } ) );
       if ( !options ) return;
-      this.lastOptions = Object.assign( {} , this.lastOptions || {} , { [ action ]: options } );
+      this.remember( action , options );
       steps = [ { action , options } ];
     }
     if ( this.needsBookmarks( steps ) && job.info && job.info.bookmarks === 0 ) {
@@ -611,7 +710,7 @@ const Local = {
       }
       Library.refreshSoon();
       this.setState( job , "reading" );
-      await this.waitRead( job , this.needsBookmarks( steps ) );
+      await this.waitRead( job , this.needsBookmarks( steps ) , steps[ 0 ].action );
       if ( job.state !== "waiting" ) return;
       answer = await start();
     }
@@ -638,17 +737,32 @@ const Local = {
     await this.again( job , [ { action: "remove_watermarks" , options } ] );
   },
 
-  async inspectAll( bookmarks ) {
+  async inspectAll( bookmarks , action ) {
     for ( const job of this.jobs ) {
       if ( this.cancelled ) {
         this.setState( job , "cancelled" );
         continue;
       }
+      if ( action === "images_to_pdf" ) {
+        job.info = { pages: 0 , bookmarks: 0 , levels: [] };
+        this.setState( job , "waiting" );
+        continue;
+      }
+      let reading = job.file;
       try {
-        job.info = await this.call( { type: "inspect" , file: job.file } );
+        for ( reading of job.files || [ job.file ] ) {
+          const info = await this.call( { type: "inspect" , file: reading } );
+          job.info = job.info || info;
+        }
         if ( bookmarks && job.info.bookmarks === 0 ) this.setState( job , "failed" , "no_bookmarks" );
         else this.setState( job , "waiting" );
       } catch ( error ) {
+        if ( !this.cancelled && ToolOptions.accepted( action , error.message ) ) {
+          job.info = { pages: 0 , bookmarks: 0 , levels: [] };
+          this.setState( job , "waiting" );
+          continue;
+        }
+        if ( job.files ) job.reasonFile = reading.name;
         this.setState( job , this.cancelled ? "cancelled" : "failed" , error.message );
       }
     }
@@ -661,7 +775,7 @@ const Local = {
       // Each section is read back from disk as it comes; the split can say
       // it is done before the last read has finished.
       const adding = [];
-      job.result = await this.call( { type: "run" , file: job.file , steps: steps , store: this.store , batch: this.batchId , job: "file-" + index } , ( data ) => adding.push( ( async () => {
+      job.result = await this.call( { type: "run" , files: job.files || [ job.file ] , steps: steps , store: this.store , batch: this.batchId , job: "file-" + index } , ( data ) => adding.push( ( async () => {
         if ( data.type === "progress" ) {
           job.fraction = data.fraction;
           job.name = data.name;
@@ -669,7 +783,7 @@ const Local = {
         } else if ( data.type === "output" ) {
           const file = data.stored ? await this.storedFile( data.stored ) : data.blob;
           const url = URL.createObjectURL( file );
-          const view = PdfLinks.viewUrl( file );
+          const view = /\.pdf$/i.test( data.name ) ? PdfLinks.viewUrl( file ) : url;
           this.urls.push( url , view );
           job.outputs.push( { name: data.name , meta: data.meta , size: data.size , file , url , view } );
           this.paintJob( job );
@@ -723,7 +837,7 @@ const Local = {
     if ( outputs.length === 1 ) {
       const only = outputs[ 0 ];
       // A new tab can only open from a press, so the toast's button opens it.
-      if ( PdfLinks.opens() && only.view ) {
+      if ( PdfLinks.opensFile( only.name ) && only.view ) {
         Dom.toast( I18n.get( "pdf_links.ready_one" ).replace( "{name}" , only.name ) , "ok" , {
           text: I18n.get( "local.open_again" ),
           run: () => PdfLinks.follow( only.view , only.url , only.name ),
@@ -826,8 +940,19 @@ const Local = {
     this.paintBatch();
   },
 
+  // What a run says about what it did, in words (Runs shows them too).
+  toolNotes( action , result ) {
+    if ( !result ) return [];
+    if ( action === "split_size" && result.over ) return [ I18n.get( "local.over" ).replace( "{count}" , result.over ) ];
+    if ( action === "repair" ) return [ I18n.get( result.damaged ? "local.repaired" : "local.not_damaged" ) ];
+    if ( action === "split_text" && result.found ) return [ I18n.get( "local.text_found" ).replace( "{count}" , result.found ) ];
+    return [];
+  },
+
   jobRow( job ) {
-    const name = Dom.el( "span" , { class: "text-break flex-grow-1 fw-medium" , text: job.file.name } );
+    const more = job.files ? job.files.length - 1 : 0;
+    const title = more > 0 ? I18n.get( "runs.and_more" ).replace( "{name}" , job.file.name ).replace( "{count}" , more ) : job.file.name;
+    const name = Dom.el( "span" , { class: "text-break flex-grow-1 fw-medium" , text: title } );
     const status = Dom.el( "span" , { class: "text-body-secondary text-nowrap" } );
     const again = Dom.el( "button" , {
       class: "btn btn-sm btn-outline-primary py-0",
@@ -879,7 +1004,7 @@ const Local = {
       splitting: I18n.get( "local.splitting" ).replace( "{percent}" , percent ).replace( "{name}" , job.name || job.file.name ),
       done: job.result && job.result.mode === "check" ? I18n.get( "local.checked" )
         : I18n.get( job.outputs.length === 1 ? "local.done_one" : "local.done" ).replace( "{count}" , job.outputs.length ).replace( "{size}" , Files.size( size ) ),
-      failed: I18n.get( "local.failed" ).replace( "{reason}" , I18n.get( "local.errors." + job.reason ) || job.reason ),
+      failed: I18n.get( "local.failed" ).replace( "{reason}" , ( job.reasonFile ? job.reasonFile + ": " : "" ) + ( I18n.get( "local.errors." + job.reason ) || job.reason ) ),
       cancelled: I18n.get( "local.cancelled" ),
     };
     Dom.text( row.status , words[ job.state ] );
@@ -896,6 +1021,7 @@ const Local = {
         ? I18n.get( "local.smaller" ).replace( "{before}" , Files.size( job.result.before ) ).replace( "{after}" , Files.size( job.result.after ) )
         : I18n.get( "local.no_smaller" ) );
     }
+    if ( job.state === "done" && this.batchTool !== "chain" ) notes.push( ...this.toolNotes( this.batchTool , job.result ) );
     const watermarks = job.state === "done" && job.result && Array.isArray( job.result.findings );
     if ( watermarks ) notes.push( Watermarks.note( job.result , "local" ) );
     Dom.text( row.note , notes.join( " " ) );
@@ -922,7 +1048,7 @@ const Local = {
       const view = output.view || output.url;
       row.list.appendChild( Dom.el( "li" , { class: "row g-2 align-items-center mx-0 py-2 border-bottom" , children: [
         Dom.el( "div" , { class: "col-12 col-md d-flex gap-2 ps-0" , children: [
-          Dom.el( "i" , { class: "bi bi-file-earmark-pdf text-body-secondary" , attrs: { "aria-hidden": "true" } } ),
+          Dom.el( "i" , { class: "bi " + ( /\.txt$/i.test( output.name ) ? "bi-file-earmark-text" : "bi-file-earmark-pdf" ) + " text-body-secondary" , attrs: { "aria-hidden": "true" } } ),
           PdfLinks.link( Dom.el( "a" , { class: "text-break" , text: output.name } ) , view , output.url , output.name ),
         ] } ),
         Dom.el( "div" , { class: "col col-md-auto ps-0 text-body-secondary text-nowrap" , text: pages + " · " + Files.size( output.size ) } ),

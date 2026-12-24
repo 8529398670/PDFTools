@@ -1,5 +1,6 @@
 """Taking chosen pages out of a PDF into a new file, shared by every action
-that cuts one up: split_bookmarks, split_pages, extract_pages, delete_pages.
+that cuts one up (the splits, extract_pages, delete_pages), and joining pages
+of several into one (merge, alternate_mix, visual_combine).
 The browser twins do the same through static/js/local/cut.js.
 
 Pages are copied by qpdf's own page selection (QPDFJob), which streams page
@@ -9,6 +10,7 @@ instead held every stream it copied in memory: a 1.6 GB section took 1.7 GB.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Callable
 
 import pikepdf
 
@@ -31,6 +33,34 @@ def copy_pages(source: Path, page_ranges: str, target: Path, keep_document: bool
     bookmarks and attachments."""
     start = [str(source), "--pages", "."] if keep_document else ["--empty", "--pages", str(source)]
     pikepdf.Job(["pikepdf", *start, page_ranges, "--", str(target)]).run()
+
+
+def join(parts: list[tuple[Path, str]], target: Path, collate: bool = False, turns: dict[int, str] | None = None,
+         bookmarks: Callable[[pikepdf.Pdf], None] | None = None) -> None:
+    """The pages of several PDFs in one new file: each part is a source and
+    the page ranges of it, in order. collate takes one page of each part in
+    turn instead of each part whole. turns are clockwise quarter turns to
+    page ranges of the new file. bookmarks, given the joined file, writes its
+    outline."""
+    pages_only = target.with_suffix(".pages.pdf")
+    arguments = ["pikepdf", "--empty", *(["--collate"] if collate else [])]
+    arguments += [f"--rotate=+{angle}:{page_ranges}" for angle, page_ranges in sorted((turns or {}).items())]
+    arguments.append("--pages")
+    for source, page_ranges in parts:
+        arguments += [str(source), page_ranges]
+    try:
+        pikepdf.Job([*arguments, "--", str(pages_only)]).run()
+        with pikepdf.open(pages_only) as whole:
+            drop_outside_links(whole)
+            if bookmarks is not None:
+                bookmarks(whole)
+            whole.save(
+                target,
+                stream_decode_level=pikepdf.StreamDecodeLevel.none,
+                object_stream_mode=pikepdf.ObjectStreamMode.preserve,
+            )
+    finally:
+        pages_only.unlink(missing_ok=True)
 
 
 def cut(source: Path, pages: list[int], target: Path, keep_document: bool = False) -> None:

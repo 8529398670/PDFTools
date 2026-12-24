@@ -84,6 +84,10 @@ const Library = {
     return /\.pdf$/i.test( file.name ) || file.type === "application/pdf";
   },
 
+  isImage( file ) {
+    return /\.(jpe?g|png)$/i.test( file.name ) || [ "image/jpeg" , "image/png" ].includes( file.type );
+  },
+
   picked( input ) {
     const chosen = Array.from( input.files ).map( ( file ) => {
       const path = file.webkitRelativePath || "";

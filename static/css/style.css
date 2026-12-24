@@ -922,3 +922,26 @@ a.tool-card:hover, a.tool-card:focus-visible { border-color: var(--bs-primary); 
 [data-viewing] [data-sign-in] {
   display: none !important;
 }
+
+.drop-zone-small { padding: .75rem !important; }
+.drop-zone-small > .bi, .drop-zone-small > p { display: none; }
+
+/* The files a tool joins, and visual combine's pages (js/arrange.js). */
+.arrange-mark { color: #fff; }
+.arrange-mark-0 { background-color: #2f6fde; }
+.arrange-mark-1 { background-color: #b3416b; }
+.arrange-mark-2 { background-color: #2d7d46; }
+.arrange-mark-3 { background-color: #9a5b13; }
+.arrange-mark-4 { background-color: #6f4bb8; }
+.arrange-mark-5 { background-color: #1f7a80; }
+#arrange-files > [draggable="true"], .arrange-tile { cursor: grab; }
+.arrange-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .75rem; list-style: none; padding: 0; }
+.arrange-tile { display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .5rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); }
+.arrange-sheet { width: 6rem; height: 8rem; overflow: hidden; padding: .4rem; background: #fff; color: #333; border: 1px solid var(--bs-border-color); box-shadow: var(--bs-box-shadow-sm); transition: transform .15s ease; }
+.arrange-sheet[data-turn="90"] { transform: rotate(90deg) scale(.75); }
+.arrange-sheet[data-turn="180"] { transform: rotate(180deg); }
+.arrange-sheet[data-turn="270"] { transform: rotate(270deg) scale(.75); }
+.arrange-words { font-size: .5rem; line-height: 1.35; overflow-wrap: anywhere; }
+.arrange-over { outline: 2px solid var(--bs-primary); outline-offset: 1px; }
+.arrange-dragged { opacity: .4; }
+@media (prefers-reduced-motion: reduce) { .arrange-sheet { transition: none; } }

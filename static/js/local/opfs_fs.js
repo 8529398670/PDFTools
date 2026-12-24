@@ -98,15 +98,17 @@ class OpfsFS {
   async prepare( path ) {
     await this.settle();
     const name = this.name( path );
-    const handle = await this.folder.getFileHandle( name , { create: true } );
-    const sync = await handle.createSyncAccessHandle();
-    sync.truncate( 0 );
+    // One written before (a second try at the same name) is closed first: a
+    // file has one sync handle at a time.
     const old = this.root.contents[ name ];
     if ( old ) {
       if ( old.sync ) old.sync.close();
       this.FS.destroyNode( old );
       delete this.root.contents[ name ];
     }
+    const handle = await this.folder.getFileHandle( name , { create: true } );
+    const sync = await handle.createSyncAccessHandle();
+    sync.truncate( 0 );
     this.createNode( this.root , name , this.FILE_MODE , sync );
   }
 

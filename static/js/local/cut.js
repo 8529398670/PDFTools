@@ -17,6 +17,24 @@ const LocalCut = {
       qpdf.remove( pagesOnly );
     }
   },
+
+  // cut.join: the pages of several PDFs in one new file. parts are
+  // [ path , page ranges ]; collate takes one page of each in turn; turns is
+  // { angle: page ranges } of the new file; tree is its outline, as
+  // [ { title , page , children } ].
+  async join( qpdf , parts , target , { collate , turns , tree } ) {
+    const pagesOnly = target.replace( /\.pdf$/ , ".pages.pdf" );
+    await qpdf.prepare( pagesOnly );
+    try {
+      qpdf.ok( [ "--empty" , ...( collate ? [ "--collate" ] : [] ) ,
+        ...Object.entries( turns || {} ).map( ( [ angle , ranges ] ) => "--rotate=+" + angle + ":" + ranges ) ,
+        "--pages" , ...parts.flat() , "--" , pagesOnly ] );
+      await qpdf.prepare( target );
+      LocalSplit.finish( qpdf , { mark: null , tree: tree || [] } , pagesOnly , target );
+    } finally {
+      qpdf.remove( pagesOnly );
+    }
+  },
 };
 
 if ( typeof module !== "undefined" && module.exports ) module.exports = { LocalCut };

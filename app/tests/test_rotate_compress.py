@@ -10,16 +10,17 @@ from pathlib import Path
 import pikepdf
 from PIL import Image
 
-from app.actions import ACTIONS, ActionError, Context, parse_options
+from app.actions import ACTIONS, ActionError, Context, Source, parse_options
 from app.actions.pages import parse_pages
 
 
-def run(tool: str, source: Path, options: dict) -> tuple[dict, list[tuple[str, Path, dict]]]:
+def run(tool: str, source: Path, options: dict, *more: Path) -> tuple[dict, list[tuple[str, Path, dict]]]:
     made: list[tuple[str, Path, dict]] = []
     action = ACTIONS[tool]
     context = Context(run_id="t", source=source, source_name="Book.pdf", work=source.parent, source_info={},
                       progress=lambda *_: None, cancelled=lambda: False,
-                      add_output=lambda name, path, info: made.append((name, path, info)))
+                      add_output=lambda name, path, info: made.append((name, path, info)),
+                      sources=[Source(source, "Book.pdf"), *(Source(path, path.name) for path in more)])
     return action.run(context, parse_options(action, options)), made
 
 

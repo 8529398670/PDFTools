@@ -17,7 +17,7 @@ from msgspec import Meta
 from starlette.requests import Request
 from starlette.responses import Response, StreamingResponse
 
-from app.actions import ACTIONS, ActionError, options_record, parse_options
+from app.actions import ACTIONS, Action, ActionError, options_record, parse_options, split_secrets
 from app.apidocs import PATH, QUERY, Reply, route
 from app.apidocs import Request as RequestType
 from app.core import sse
@@ -36,7 +36,10 @@ from app.mcp.registry import Call, Refusal
 
 # What a run's zip is called after its PDF: "<stem> - <this>.zip".
 ZIP_SUFFIX = {"extract_pages": "extracted", "delete_pages": "trimmed", "split_bookmarks": "sections", "split_pages": "pages",
-              "rotate": "rotated", "compress": "compressed", "remove_watermarks": "no watermarks"}
+              "split_size": "parts", "split_text": "parts", "alternate_mix": "mixed", "visual_combine": "combined", "merge": "merged",
+              "extract_text": "text", "grayscale": "grayscale", "images_to_pdf": "images",
+              "rotate": "rotated", "compress": "compressed", "remove_watermarks": "no watermarks",
+              "crop": "cropped", "protect": "protected", "unprotect": "unlocked", "repair": "repaired"}
 
 
 def zip_name(action: str, file_name: str) -> str:
@@ -63,6 +66,8 @@ class ActionInfo(Reply):
     name: str
     defaults: Annotated[dict[str, Any], Meta(description="Every option and the value it has unless one is sent.")]
     needs_bookmarks: bool
+    fewest_files: Annotated[int, Meta(description="For an action that joins several files in one run: the fewest it takes, else 0. Start it with POST /api/actions/{action}/join.")]
+    most_files: Annotated[int, Meta(description="And the most, else 0.")]
 
 
 class ActionsReply(Reply):
@@ -78,7 +83,8 @@ class ActionsReply(Reply):
 )
 def list_actions(request: Request) -> ActionsReply:
     return ActionsReply(actions=[
-        ActionInfo(name=action.name, defaults=options_record(action.options()), needs_bookmarks=action.needs_bookmarks)
+        ActionInfo(name=action.name, defaults=options_record(action.options()), needs_bookmarks=action.needs_bookmarks,
+                   fewest_files=action.several[0] if action.several else 0, most_files=action.several[1] if action.several else 0)
         for action in ACTIONS.values()
     ])
 
@@ -88,7 +94,7 @@ class RunRow(Reply):
     action: str
     file_id: str
     file_name: str
-    options: dict[str, Any]
+    options: Annotated[dict[str, Any], Meta(description="What it ran with. Passwords are always blank.")]
     state: Literal["queued", "running", "done", "failed", "cancelled"]
     progress: Annotated[float, Meta(description="0 to 1.")]
     step: Annotated[str, Meta(description="What it is doing now: the file it is writing.")]
@@ -101,6 +107,7 @@ class RunRow(Reply):
     finished_at: DateTime | None
     chain_id: Annotated[str, Meta(description="The chain this run is a step of, or empty.")]
     step_index: Annotated[int, Meta(description="Which step of its chain, from 0.")]
+    files_in: Annotated[int, Meta(description="How many files it ran on: file_id, and the rest it joined.")]
 
 
 class RunDetail(RunRow):
@@ -134,6 +141,7 @@ def _run_row(request: Request, one: models.Run, made: list[file_models.File] | N
         finished_at=to_iso(one.finished_at),
         chain_id=one.chain_id,
         step_index=one.step_index,
+        files_in=len(one.file_ids),
     )
 
 
@@ -147,7 +155,8 @@ class StartAction(RequestType):
     "POST /api/files/{file_id}/actions/{action}", summary="Start an action on a PDF",
     tag="Actions", feature="files", status=201, errors=(404, 409),
     description="Queues a run and answers it. A file that is not a readable PDF, or one with no bookmarks for "
-    "an action that needs them, is a 409.",
+    "an action that needs them, is a 409. So is an action that joins several files: see "
+    "POST /api/actions/{action}/join.",
     mcp_note="Follow it with runs_get until its state is done, then runs_download_url.",
     mcp="actions_start", enabled=files_on,
 )
@@ -163,22 +172,62 @@ def _start(request: Request, action_name: str, file_id: str, raw_options: dict[s
     action = ACTIONS.get(action_name)
     if action is None:
         raise Refused(404, "no such action")
-    store, user = get_store(request), actor_from(request).user
-    file = file_models.get_file(store, file_id)
-    if file is None or file.deleted or file.user_id != user.id or file.state != file_models.READY:
+    if action.several is not None:
+        raise Refused(409, "joins_several_files")
+    return _queue(request, action, [_usable(request, action, file_id)], raw_options)
+
+
+def _usable(request: Request, action: Action, file_id: str) -> file_models.File:
+    """The caller's file, if action can run on it."""
+    file = file_models.get_file(get_store(request), file_id)
+    if file is None or file.deleted or file.user_id != actor_from(request).user.id or file.state != file_models.READY:
         raise Refused(404, "no such file")
-    if file.pdf_state != file_models.PDF_OK:
+    if not action.takes(file.pdf_state, file.pdf_error):
         raise Refused(409, "not_readable")
     if action.needs_bookmarks and not (file.pdf or {}).get("bookmarks"):
         raise Refused(409, "no_bookmarks")
+    return file
+
+
+def _queue(request: Request, action: Action, sources: list[file_models.File], raw_options: dict[str, Any]) -> models.Run:
     try:
-        options = parse_options(action, raw_options)
+        options, secrets = split_secrets(action, parse_options(action, raw_options))
     except ActionError as refusal:
         raise Refused(400, str(refusal)) from None
-    started = models.create_run(store, user.id, action.name, file, options_record(options))
+    started = models.create_run(get_store(request), actor_from(request).user.id, action.name, sources[0], options,
+                                [file.id for file in sources[1:]], secrets)
     request.app.state.runner.submit(started.id)
-    audit(request, KIND_ADMIN, "action started", {"run_id": started.id, "action": action.name, "file_id": file.id})
+    audit(request, KIND_ADMIN, "action started", {"run_id": started.id, "action": action.name, "file_id": sources[0].id, "files": len(sources)})
     return started
+
+
+class JoinFiles(RequestType):
+    action: Annotated[str, PATH, Meta(description="An action that joins files: merge, alternate_mix, visual_combine or images_to_pdf.")]
+    file_ids: Annotated[list[str], Meta(min_length=1, max_length=1000, description="Your imported files, in the order to join them.", extra={"error": "file_ids must hold 1-1000 ids"})]
+    options: Annotated[dict[str, Any], Meta(description="The action's options; any left out take their default.")] = {}
+
+
+@route(
+    "POST /api/actions/{action}/join", summary="Join several files into one PDF",
+    tag="Actions", feature="files", status=201, errors=(400, 404, 409),
+    description="Queues one run on all the files together and answers it. images_to_pdf takes JPEG and PNG "
+    "files, uploaded like any other; the rest take PDFs. A wrong number of files, or an action that takes one "
+    "at a time, is a 400; a file it cannot use is a 409.",
+    mcp_note="Follow it with runs_get until its state is done, then runs_download_url.",
+    mcp="actions_join", enabled=files_on,
+)
+def join_files(request: Request, body: JoinFiles) -> RunRow:
+    action = ACTIONS.get(body.action)
+    if action is None:
+        raise Refused(404, "no such action")
+    if action.several is None:
+        raise Refused(400, "that action takes one file at a time")
+    fewest, most = action.several
+    if not fewest <= len(body.file_ids) <= most:
+        raise Refused(400, f"{action.name} takes {fewest} files" if fewest == most else f"{action.name} takes {fewest} to {most} files")
+    started = _queue(request, action, [_usable(request, action, file_id) for file_id in body.file_ids], body.options)
+    request.app.state.runner.publish(get_store(request).scope, sse.event("runs", "1"))
+    return _run_row(request, started, [])
 
 
 class StartMany(RequestType):
@@ -199,7 +248,7 @@ class StartManyReply(Reply):
 
 @route(
     "POST /api/actions/{action}/start", summary="Start an action on many PDFs",
-    tag="Actions", feature="files", status=201, errors=(404,),
+    tag="Actions", feature="files", status=201, errors=(404, 409),
     description="One run per file, in one request: what a dropped folder needs. A file that cannot take the "
     "action is listed in skipped with why, and the rest still start.",
     mcp="actions_start_many", enabled=files_on,
@@ -213,7 +262,7 @@ def start_many(request: Request, body: StartMany) -> StartManyReply:
         try:
             started.append(_run_row(request, _start(request, body.action, file_id, body.options), []))
         except Refused as refusal:
-            if refusal.status == 400:
+            if refusal.status == 400 or refusal.message == "joins_several_files":
                 raise
             skipped.append(Skipped(file_id=file_id, error=refusal.message))
     request.app.state.runner.publish(get_store(request).scope, sse.event("runs", "1"))
@@ -293,7 +342,8 @@ def cancel_run(request: Request, body: RunIDPath) -> OkReply:
     "POST /api/runs/{run_id}/restart", summary="Start a cancelled or failed run again",
     tag="Actions", feature="files", errors=(409,),
     description="Queues the run again from the beginning, on the same file with the same options. A run that "
-    "is queued, running or done, one whose PDF is gone, or a step of a chain (restart the chain instead), is a 409.",
+    "is queued, running or done, one whose PDF is gone, one that took a password (it is not kept: start the action "
+    "anew), or a step of a chain (restart the chain instead), is a 409.",
     mcp="runs_restart", enabled=files_on,
 )
 def restart_run(request: Request, body: RunIDPath) -> RunRow:
@@ -305,9 +355,12 @@ def restart_run(request: Request, body: RunIDPath) -> RunRow:
         raise Refused(409, "that run is a step of a chain: restart the chain")
     if one.state not in models.RESTARTABLE:
         raise Refused(409, "only a cancelled or failed run can start again")
-    source = file_models.get_file(store, one.file_id)
-    if source is None or source.deleted or source.state != file_models.READY:
-        raise Refused(409, "the PDF it ran on is gone")
+    if one.action in ACTIONS and ACTIONS[one.action].secrets:
+        raise Refused(409, "that run took a password, which is not kept: start it anew")
+    for file_id in one.file_ids:
+        source = file_models.get_file(store, file_id)
+        if source is None or source.deleted or source.state != file_models.READY:
+            raise Refused(409, "the PDF it ran on is gone")
     restarted = models.restart_run(store, one.id)
     if restarted is None:
         raise Refused(409, "only a cancelled or failed run can start again")

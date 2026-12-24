@@ -51,3 +51,9 @@ def stem(name: str) -> str:
     """A file name without its .pdf, for naming what is made from it."""
     base = name.rsplit("/", 1)[-1]
     return base[:-4] if base.lower().endswith(".pdf") else (base or "document")
+
+
+def bare(name: str) -> str:
+    """A file name without its extension, whatever kind of file it is."""
+    base = name.rsplit("/", 1)[-1]
+    return base.rsplit(".", 1)[0] or base or "document"

@@ -868,8 +868,9 @@ const LocalWatermarks = ( () => {
   const MAX_FINDINGS = 100;
 
   // The PDF, read: every object's structure, then the decoded data of the
-  // streams the detectors read.
-  function load( qpdf , source ) {
+  // streams the detectors read, and of any also( pdf ) names (for the other
+  // tools that read pages: text.js, grayscale.js).
+  function load( qpdf , source , also ) {
     const dump = qpdf.json( [ "--json=2" , "--json-key=pages" , "--json-key=qpdf" , "--json-stream-data=none" , source ] );
     const pdf = new Pdf( dump );
     const wanted = new Set();
@@ -881,6 +882,7 @@ const LocalWatermarks = ( () => {
       if ( entry.stream && dict[ "/Subtype" ] === "/Form" ) wanted.add( key.slice( 4 ) );
       if ( Pdf.isRef( dict[ "/ToUnicode" ] ) ) wanted.add( dict[ "/ToUnicode" ] );
     }
+    if ( also ) also( pdf ).forEach( ( ref ) => wanted.add( ref ) );
     const refs = [ ...wanted ].filter( ( ref ) => pdf.isStream( ref ) );
     // In batches, so no one call has too long an argument list.
     for ( let at = 0 ; at < refs.length ; at += 2000 ) {
@@ -936,13 +938,7 @@ const LocalWatermarks = ( () => {
     let applied = new Set( report.applied.map( ( cand ) => ids.get( cand ) ) );
     if ( changed ) {
       doc.writeBack();
-      const update = "/tmp/qpdf-watermarks.json";
-      qpdf.write( update , JSON.stringify( pdf.update() ) );
-      try {
-        qpdf.ok( [ source , "--update-from-json=" + update , "--decode-level=none" , "--object-streams=preserve" , target ] );
-      } finally {
-        qpdf.remove( update );
-      }
+      await qpdf.update( source , pdf.update() , target );
     } else {
       // Nothing to take out: the file as it was, so a chain goes on.
       qpdf.remove( target );
