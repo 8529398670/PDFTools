@@ -23,6 +23,12 @@ const LocalPages = {
     return Array.from( chosen ).sort( ( a , b ) => a - b );
   },
 
+  // pages.parse_chosen: naming no page is a mistake here, not every page.
+  parseChosen( text , pageCount ) {
+    if ( !String( text || "" ).trim() ) throw new Error( "pages_needed" );
+    return this.parse( text , pageCount );
+  },
+
   // Pages from 0 as qpdf's page ranges, from 1: [0,1,2,6] is "1-3,7".
   ranges( pages ) {
     const parts = [];

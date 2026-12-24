@@ -35,7 +35,8 @@ from app.routes.mcp_tools import file_url, files_on
 from app.mcp.registry import Call, Refusal
 
 # What a run's zip is called after its PDF: "<stem> - <this>.zip".
-ZIP_SUFFIX = {"split_bookmarks": "sections", "rotate": "rotated", "compress": "compressed", "remove_watermarks": "no watermarks"}
+ZIP_SUFFIX = {"extract_pages": "extracted", "delete_pages": "trimmed", "split_bookmarks": "sections", "split_pages": "pages",
+              "rotate": "rotated", "compress": "compressed", "remove_watermarks": "no watermarks"}
 
 
 def zip_name(action: str, file_name: str) -> str:

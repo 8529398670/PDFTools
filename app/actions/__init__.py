@@ -77,9 +77,9 @@ class Action:
 
 
 def _registry() -> dict[str, Action]:
-    from app.actions import compress, remove_watermarks, rotate, split_bookmarks
+    from app.actions import compress, delete_pages, extract_pages, remove_watermarks, rotate, split_bookmarks, split_pages
 
-    actions = [split_bookmarks.ACTION, rotate.ACTION, compress.ACTION, remove_watermarks.ACTION]
+    actions = [extract_pages.ACTION, delete_pages.ACTION, split_bookmarks.ACTION, split_pages.ACTION, rotate.ACTION, compress.ACTION, remove_watermarks.ACTION]
     return {action.name: action for action in actions}
 
 

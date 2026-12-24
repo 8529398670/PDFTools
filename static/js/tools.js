@@ -14,10 +14,10 @@
 const Tools = {
   catalog: [
     { id: "split" , tools: [
-      { id: "extract_pages" , icon: "bi-file-earmark-arrow-up" },
-      { id: "delete_pages" , icon: "bi-file-earmark-x" },
+      { id: "extract_pages" , icon: "bi-file-earmark-arrow-up" , ready: true },
+      { id: "delete_pages" , icon: "bi-file-earmark-x" , ready: true },
       { id: "split_bookmarks" , icon: "bi-bookmarks" , ready: true },
-      { id: "split_pages" , icon: "bi-layout-split" },
+      { id: "split_pages" , icon: "bi-layout-split" , ready: true },
       { id: "split_size" , icon: "bi-rulers" },
       { id: "split_text" , icon: "bi-fonts" },
     ] },

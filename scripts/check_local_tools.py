@@ -1,5 +1,5 @@
-"""Check that the browser's rotate and compress make the same files as the
-server's: the same names and pages, each page turned the same way, and the
+"""Check that the browser's page tools, rotate and compress make the same
+files as the server's: the same names and pages, each page turned the same way, and the
 same page content once decoded. The browser side is static/js/local/<tool>.js
 on the real static/vendor/qpdf/qpdf.wasm, run under node
 (scripts/local_tool.js). Sizes are not compared: both use qpdf 12.3.2, but
@@ -30,6 +30,12 @@ CASES = [
     ("rotate", {"angle": 180, "pages": "2-4, 9"}),
     ("rotate", {"angle": 270, "pages": "-2,10-"}),
     ("compress", {}),
+    ("extract_pages", {"pages": "2-4, 9"}),
+    ("extract_pages", {"pages": "12"}),
+    ("delete_pages", {"pages": "1, 5-7"}),
+    ("split_pages", {}),
+    ("split_pages", {"every": 5}),
+    ("split_pages", {"mode": "at", "pages": "4, 10"}),
 ]
 
 
@@ -42,6 +48,15 @@ def make_book(path: Path) -> None:
         text = " ".join(f"BT /F1 12 Tf 20 {20 + line * 14} Td (Page {index + 1} line {line}) Tj ET" for line in range(25))
         pdf.pages[index].Contents = pdf.make_stream(text.encode())
     pdf.pages[3].Rotate = 90
+    # Links to a page near by and one far off, and a bookmark on every page.
+    pdf.pages[1].Annots = pikepdf.Array([
+        pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=[0, 0, 9, 9],
+                                             Dest=pikepdf.Array([pdf.pages[to].obj, pikepdf.Name.Fit])))
+        for to in (2, 6)
+    ])
+    pdf.docinfo["/Title"] = "Twelve"
+    with pdf.open_outline() as outline:
+        outline.root.extend(pikepdf.OutlineItem(f"Page {index + 1}", index) for index in range(12))
     pdf.save(path, compress_streams=False, object_stream_mode=pikepdf.ObjectStreamMode.disable)
 
 
@@ -71,7 +86,16 @@ def local_run(tool: str, source: Path, out: Path, options: dict) -> dict:
 
 def summary(path: Path) -> dict:
     with pikepdf.open(path) as pdf:
+        numbers = {page.obj.objgen: index for index, page in enumerate(pdf.pages)}
+
+        def where(target: object) -> object:
+            first = target[0] if isinstance(target, pikepdf.Array) and len(target) else None
+            return numbers.get(first.objgen) if isinstance(first, pikepdf.Dictionary) else None
+
         return {
+            "title": str(pdf.docinfo.get("/Title", "")),
+            "links": [[where(annot.get("/Dest")) for annot in page.obj.get("/Annots", [])] for page in pdf.pages],
+            "bookmarks": [[item.title, where(item.destination)] for item in pdf.open_outline().root],
             "pages": len(pdf.pages),
             "rotate": [int(page.obj.get("/Rotate", 0)) % 360 for page in pdf.pages],
             "contents": [page.obj.Contents.read_bytes().hex() for page in pdf.pages],
@@ -108,7 +132,7 @@ def main() -> None:
         for book_index, book in enumerate(books):
             for case_index, (tool, options) in enumerate(CASES):
                 compare(tool, book, options, temp_dir / f"run-{book_index}-{case_index}")
-    print("The browser and the server rotate and compress the same way.")
+    print("The browser and the server make the same files.")
 
 
 if __name__ == "__main__":

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Annotated
 
 import msgspec
@@ -25,6 +24,7 @@ import pikepdf
 from msgspec import Meta
 
 from app.actions import Action, ActionError, Context
+from app.actions.cut import copy_pages, drop_outside_links
 from app.actions.pdf import DEPTH_LIMIT, Mark, open_pdf, outline_marks
 
 NAME = "split_bookmarks"
@@ -116,14 +116,6 @@ def _outline(section: Section) -> list[pikepdf.OutlineItem]:
     return [top]
 
 
-def extract(source: Path, first: int, last: int, target: Path) -> None:
-    """Pages first..last (from 0) of source into a new file at target,
-    through qpdf's own page selection (QPDFJob), which streams page data from
-    the source as it writes. Copying pages with pikepdf's page list instead
-    held every stream it copied in memory: a 1.6 GB section took 1.7 GB."""
-    pikepdf.Job(["pikepdf", "--empty", "--pages", str(source), f"{first + 1}-{last + 1}", "--", str(target)]).run()
-
-
 def run(context: Context, options: Options) -> dict[str, int]:
     """Plans the sections from one look at the outline, then writes each. The
     section's own bookmarks are added in a second pass over the new file, which
@@ -143,9 +135,9 @@ def run(context: Context, options: Options) -> dict[str, int]:
         target = context.work / f"{number:05d}.pdf"
         if options.inner_bookmarks:
             pages_only = context.work / f"{number:05d}.pages.pdf"
-            extract(context.source, section.first, section.last, pages_only)
+            copy_pages(context.source, f"{section.first + 1}-{section.last + 1}", pages_only)
             with pikepdf.open(pages_only) as part:
-                _drop_outside_links(part)
+                drop_outside_links(part)
                 with part.open_outline() as outline:
                     outline.root.extend(_outline(section))
                 part.save(
@@ -155,7 +147,7 @@ def run(context: Context, options: Options) -> dict[str, int]:
                 )
             pages_only.unlink(missing_ok=True)
         else:
-            extract(context.source, section.first, section.last, target)
+            copy_pages(context.source, f"{section.first + 1}-{section.last + 1}", target)
         pages = section.last - section.first + 1
         context.add_output(name, target, {
             "pages": pages,
@@ -166,32 +158,6 @@ def run(context: Context, options: Options) -> dict[str, int]:
         done_pages += pages
         context.progress(done_pages / total_pages, name)
     return {"sections": len(sections), "folded": folded, "nowhere": nowhere}
-
-
-def _drop_outside_links(part: pikepdf.Pdf) -> None:
-    """A link to a page outside this section would point at nothing once the
-    section stands alone, so it is removed."""
-    inside = {page.obj.objgen for page in part.pages}
-    for page in part.pages:
-        annots = page.obj.get("/Annots")
-        if not isinstance(annots, pikepdf.Array):
-            continue
-        keep = pikepdf.Array()
-        for annot in annots:
-            if isinstance(annot, pikepdf.Dictionary) and annot.get("/Subtype") == pikepdf.Name.Link:
-                target = annot.get("/Dest")
-                action = annot.get("/A")
-                if target is None and isinstance(action, pikepdf.Dictionary) and action.get("/S") == pikepdf.Name.GoTo:
-                    target = action.get("/D")
-                # qpdf turns a page it did not copy into null, so a target
-                # that is null, or a page not in this section, goes.
-                if isinstance(target, pikepdf.Array) and len(target):
-                    first = target[0]
-                    if first is None or (isinstance(first, pikepdf.Dictionary) and first.objgen not in inside):
-                        continue
-            keep.append(annot)
-        if len(keep) != len(annots):
-            page.obj.Annots = keep
 
 
 ACTION = Action(name=NAME, options=Options, run=run, needs_bookmarks=True)

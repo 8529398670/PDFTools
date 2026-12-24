@@ -924,7 +924,10 @@ local:
   # {name} is the PDF's, {what} what the tool made of it (zip_names).
   zip_one: "{name} - {what}.zip"
   zip_names:
+    extract_pages: "extracted"
+    delete_pages: "trimmed"
     split_bookmarks: "sections"
+    split_pages: "pages"
     rotate: "rotated"
     compress: "compressed"
     remove_watermarks: "no watermarks"
@@ -967,6 +970,8 @@ local:
     no_bookmarks: "No bookmarks to split at"
     qpdf_failed: "qpdf could not write the file"
     bad_pages: "Those pages are not in this PDF"
+    pages_needed: "Say which pages, such as 1-3, 7"
+    no_pages_left: "That would delete every page"
     server_only: "This option runs on the server only"
     bad_regex: "One of the patterns is not a valid regular expression"
     unknown_action: "That tool is not here"
@@ -980,6 +985,17 @@ local:
 
 # What each action is called; see app/actions/.
 actions:
+  extract_pages:
+    name: "Extract pages"
+    # {pages} as typed.
+    summary: "pages {pages}"
+  delete_pages:
+    name: "Delete pages"
+    summary: "pages {pages}"
+  split_pages:
+    name: "Split by pages"
+    summary_every: "every {count}"
+    summary_at: "at pages {pages}"
   split_bookmarks:
     name: "Split by bookmarks"
     summary: "level {level}"
@@ -1000,6 +1016,25 @@ actions:
 # Each tool's options, in the dialog a tool screen asks before it runs and in
 # a chain's steps (static/js/tool_options.js).
 options:
+  extract_pages_title_one: "Extract pages from {name}"
+  extract_pages_title_many: "Extract pages from {count} PDFs"
+  extract_pages_start: "Extract"
+  extract_pages_pages: "Pages to copy"
+  delete_pages_title_one: "Delete pages from {name}"
+  delete_pages_title_many: "Delete pages from {count} PDFs"
+  delete_pages_start: "Delete pages"
+  delete_pages_pages: "Pages to delete"
+  chosen_pages_help: "Such as 1-3, 7, 10-. The PDF you picked is not changed: you get a new one."
+  split_pages_title_one: "Split {name}"
+  split_pages_title_many: "Split {count} PDFs"
+  split_pages_start: "Split"
+  split_mode: "Where to cut"
+  split_mode_every: "Every so many pages"
+  split_mode_at: "At the pages I list"
+  split_every: "Pages in each file"
+  split_every_help: "Used when cutting every so many pages. The last file holds what is left."
+  split_at: "Start a new file at pages"
+  split_at_help: "Used when cutting at listed pages, such as 5, 12, 30."
   rotate_title_one: "Rotate {name}"
   rotate_title_many: "Rotate {count} PDFs"
   rotate_start: "Rotate"
@@ -1094,6 +1129,9 @@ runs:
     unknown_action: "That action no longer exists."
     file_quota: "That would go over your storage limit."
     bad_regex: "One of the patterns is not a valid regular expression."
+    bad_pages: "Those pages are not in this PDF."
+    pages_needed: "No pages were given."
+    no_pages_left: "That would delete every page."
     internal: "Something went wrong. The server log says what."
 
 # Remove watermarks' findings (static/js/watermarks.js), under a check run or

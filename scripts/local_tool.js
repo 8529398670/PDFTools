@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Run one browser twin (static/js/local/<tool>.js) under node, on the very
 // qpdf.wasm the page loads. Used by scripts/check_local_tools.py to compare
-// rotate and compress with the server's; handy on its own too:
+// them with the server's; handy on its own too:
 //
 //   node scripts/local_tool.js rotate book.pdf out/ '{"angle": 180}'
 //
@@ -15,7 +15,11 @@ const createQpdf = require( path.join( root , "static" , "vendor" , "qpdf" , "qp
 const { LocalSplit , LocalQpdf } = require( path.join( local , "split_bookmarks.js" ) );
 global.LocalSplit = LocalSplit;
 global.LocalPages = require( path.join( local , "pages.js" ) ).LocalPages;
+global.LocalCut = require( path.join( local , "cut.js" ) ).LocalCut;
 const TOOLS = {
+  extract_pages: require( path.join( local , "extract_pages.js" ) ).LocalExtractPages,
+  delete_pages: require( path.join( local , "delete_pages.js" ) ).LocalDeletePages,
+  split_pages: require( path.join( local , "split_pages.js" ) ).LocalSplitPages,
   rotate: require( path.join( local , "rotate.js" ) ).LocalRotate,
   compress: require( path.join( local , "compress.js" ) ).LocalCompress,
   remove_watermarks: { run: ( ...args ) => require( path.join( local , "remove_watermarks.js" ) ).LocalWatermarks.run( ...args ) },

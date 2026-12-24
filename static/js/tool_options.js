@@ -5,6 +5,9 @@
 // browser twins take the same ones (js/local/<name>.js).
 const ToolOptions = {
   defaults: {
+    extract_pages: { pages: "" },
+    delete_pages: { pages: "" },
+    split_pages: { mode: "every" , every: 1 , pages: "" },
     split_bookmarks: { level: 1 , front_matter: true , inner_bookmarks: true , numbered: true },
     rotate: { angle: 90 , pages: "all" },
     compress: { level: "lossless" , image_dpi: 150 },
@@ -12,7 +15,7 @@ const ToolOptions = {
   },
 
   // The tools a chain can hold, in the order its picker lists them.
-  chainable: [ "rotate" , "split_bookmarks" , "compress" , "remove_watermarks" ],
+  chainable: [ "rotate" , "extract_pages" , "delete_pages" , "split_bookmarks" , "split_pages" , "compress" , "remove_watermarks" ],
 
   // How deep a chain's split may go, since it cannot look at the PDF first.
   chainLevels: 6,
@@ -37,6 +40,14 @@ const ToolOptions = {
     const name = this.name( action );
     const chosen = this.merged( action , options );
     if ( action === "split_bookmarks" ) return name + " · " + I18n.get( "actions.split_bookmarks.summary" ).replace( "{level}" , chosen.level );
+    if ( action === "extract_pages" || action === "delete_pages" ) {
+      return name + " · " + I18n.get( "actions." + action + ".summary" ).replace( "{pages}" , chosen.pages );
+    }
+    if ( action === "split_pages" ) {
+      return name + " · " + ( chosen.mode === "at"
+        ? I18n.get( "actions.split_pages.summary_at" ).replace( "{pages}" , chosen.pages )
+        : I18n.get( "actions.split_pages.summary_every" ).replace( "{count}" , chosen.every ) );
+    }
     if ( action === "rotate" ) {
       return name + " · " + I18n.get( "actions.rotate.summary" ).replace( "{angle}" , chosen.angle ).replace( "{pages}" , chosen.pages || "all" );
     }
@@ -72,6 +83,22 @@ const ToolOptions = {
         { name: "front_matter" , label: I18n.get( "split.front_matter" ) , type: "checkbox" , value: chosen.front_matter },
         { name: "inner_bookmarks" , label: I18n.get( "split.inner_bookmarks" ) , type: "checkbox" , value: chosen.inner_bookmarks },
         { name: "numbered" , label: I18n.get( "split.numbered" ) , type: "checkbox" , value: chosen.numbered },
+      ];
+    }
+    if ( action === "extract_pages" || action === "delete_pages" ) {
+      return [
+        { name: "pages" , label: I18n.get( "options." + action + "_pages" ) , value: chosen.pages , required: true , maxLength: 500 ,
+          placeholder: "1-3, 7, 10-" , help: I18n.get( "options.chosen_pages_help" ) },
+      ];
+    }
+    if ( action === "split_pages" ) {
+      return [
+        { name: "mode" , label: I18n.get( "options.split_mode" ) , type: "select" , value: chosen.mode , options: [ "every" , "at" ].map( ( mode ) => (
+          { value: mode , label: I18n.get( "options.split_mode_" + mode ) } ) ) },
+        { name: "every" , label: I18n.get( "options.split_every" ) , type: "number" , min: 1 , max: 100000 , value: chosen.every ,
+          help: I18n.get( "options.split_every_help" ) },
+        { name: "pages" , label: I18n.get( "options.split_at" ) , value: chosen.pages , maxLength: 500 , placeholder: "5, 12, 30" ,
+          help: I18n.get( "options.split_at_help" ) },
       ];
     }
     if ( action === "rotate" ) {
@@ -110,9 +137,20 @@ const ToolOptions = {
     return [];
   },
 
+  // A page list that has to name something: the dialog says so and stays open.
+  chosenPages( text ) {
+    const pages = String( text || "" ).trim();
+    if ( !pages ) throw new Error( I18n.get( "local.errors.pages_needed" ) );
+    return pages;
+  },
+
   // What the form answered, as the action's options.
   read( action , values ) {
     if ( action === "split_bookmarks" ) return Object.assign( {} , values , { level: Number( values.level ) } );
+    if ( action === "extract_pages" || action === "delete_pages" ) return { pages: this.chosenPages( values.pages ) };
+    if ( action === "split_pages" ) {
+      return { mode: values.mode , every: Number( values.every ) || 1 , pages: values.mode === "at" ? this.chosenPages( values.pages ) : "" };
+    }
     if ( action === "rotate" ) return { angle: Number( values.angle ) , pages: String( values.pages || "" ).trim() || "all" };
     if ( action === "compress" ) return { level: values.level , image_dpi: Number( values.image_dpi ) || 150 };
     if ( action === "remove_watermarks" ) {

@@ -39,6 +39,14 @@ def parse_pages(text: str, page_count: int) -> list[int]:
     return sorted(chosen)
 
 
+def parse_chosen(text: str, page_count: int) -> list[int]:
+    """parse_pages for an action where naming no page is a mistake, not a way
+    to say every page."""
+    if not (text or "").strip():
+        raise ActionError("pages_needed")
+    return parse_pages(text, page_count)
+
+
 def stem(name: str) -> str:
     """A file name without its .pdf, for naming what is made from it."""
     base = name.rsplit("/", 1)[-1]
