@@ -37,9 +37,18 @@ const PdfLinks = {
     return this.choice !== "download";
   },
 
-  // Whether a file called name opens: only a PDF does, the rest are saved.
+  // Whether a file called name opens: only a PDF does, the rest (text,
+  // pictures, attachments) are saved. A name with no extension is a PDF
+  // someone renamed.
   opensFile( name ) {
-    return this.opens() && !/\.txt$/i.test( name || "" );
+    return this.opens() && ( /\.pdf$/i.test( name || "" ) || !/\.[a-z0-9]{1,5}$/i.test( name || "" ) );
+  },
+
+  // The icon for a file called name.
+  icon( name ) {
+    if ( /\.(jpe?g|png|jp2|gif|tiff?|webp)$/i.test( name || "" ) ) return "bi-file-earmark-image";
+    if ( /\.txt$/i.test( name || "" ) ) return "bi-file-earmark-text";
+    return this.opensFile( name ) || /\.pdf$/i.test( name || "" ) ? "bi-file-earmark-pdf" : "bi-file-earmark";
   },
 
   set( choice ) {

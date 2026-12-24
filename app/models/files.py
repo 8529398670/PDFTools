@@ -60,7 +60,7 @@ import time
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Iterator
 
 from app.core import config_secret , encryption
@@ -77,6 +77,8 @@ READY = "ready"
 # output is a file an action made, which belongs to a run (app/models/runs.py).
 KIND_IMPORT = "import"
 KIND_OUTPUT = "output"
+# What an output is, by its name; anything else is just bytes.
+OUTPUT_TYPES = {".pdf": "application/pdf", ".txt": "text/plain", ".jpg": "image/jpeg", ".png": "image/png", ".jp2": "image/jp2"}
 
 # What someone uploading on a tool screen chose for the upload (File.keep).
 # Either way it expires in a day at the latest; KEEP_RUN goes sooner, once a
@@ -530,7 +532,7 @@ def add_output(
         id=encryption.url_token(12),
         user_id=user_id,
         name=name,
-        type="application/pdf" if is_pdf else "text/plain",
+        type=OUTPUT_TYPES.get(PurePosixPath(name).suffix.lower(), "application/octet-stream"),
         size=size,
         chunks=chunk_count(size),
         received=chunk_count(size),

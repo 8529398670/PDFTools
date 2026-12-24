@@ -39,7 +39,12 @@ ZIP_SUFFIX = {"extract_pages": "extracted", "delete_pages": "trimmed", "split_bo
               "split_size": "parts", "split_text": "parts", "alternate_mix": "mixed", "visual_combine": "combined", "merge": "merged",
               "extract_text": "text", "grayscale": "grayscale", "images_to_pdf": "images",
               "rotate": "rotated", "compress": "compressed", "remove_watermarks": "no watermarks",
-              "crop": "cropped", "protect": "protected", "unprotect": "unlocked", "repair": "repaired"}
+              "crop": "cropped", "protect": "protected", "unprotect": "unlocked", "repair": "repaired",
+              "resize_pages": "resized", "reverse_pages": "reversed", "add_blank_pages": "blank pages",
+              "remove_blank_pages": "no blank pages", "split_spreads": "single pages", "n_up": "sheets", "booklet": "booklet",
+              "page_numbers": "numbered", "add_watermark": "watermarked", "extract_images": "pictures", "pdf_to_images": "pages",
+              "edit_metadata": "details", "add_bookmarks": "bookmarked", "flatten": "flattened",
+              "extract_attachments": "attachments", "clean": "cleaned", "linearize": "fast web view"}
 
 
 def zip_name(action: str, file_name: str) -> str:

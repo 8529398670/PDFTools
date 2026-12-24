@@ -23,15 +23,100 @@ const ToolOptions = {
     repair: {},
     rotate: { angle: 90 , pages: "all" },
     compress: { level: "lossless" , image_dpi: 150 },
+    resize_pages: { size: "a4" , margin: 0 , pages: "all" },
+    reverse_pages: {},
+    add_blank_pages: { where: "each" , pages: "" , count: 1 },
+    remove_blank_pages: { scans: true },
+    split_spreads: { cut: "wide" , right_first: false , pages: "all" },
+    n_up: { per_sheet: 2 , size: "a4" , margin: 5 , border: false },
+    booklet: { size: "a4" , margin: 5 , right_to_left: false },
+    page_numbers: { text: "{page}" , position: "bottom-center" , start: 1 , size: 10 , margin: 10 , pages: "all" },
+    add_watermark: { text: "" , direction: "diagonal" , color: "gray" , opacity: 25 , behind: false , pages: "all" },
+    extract_images: { pages: "all" , smallest: 32 },
+    pdf_to_images: { format: "jpg" , dpi: 150 , pages: "all" },
+    edit_metadata: { title: "" , author: "" , subject: "" , keywords: "" , clear: false },
+    add_bookmarks: { outline: "" },
+    flatten: {},
+    extract_attachments: {},
+    clean: { details: true , attachments: true , scripts: true , comments: false },
+    linearize: {},
     remove_watermarks: { mode: "remove" , phrases: [] , regexes: [] , builtin: true , min_confidence: 0.5 , detectors: [] , picked: [] },
   },
 
+  // The dialogs that only list their options, a field each: [ option , kind ,
+  // word , more ]. word is the label's key under options, with _help for its
+  // help and _<value> for a choice's words; kind is pages, choice, number,
+  // check, text or lines.
+  forms: {
+    resize_pages: [ [ "size" , "choice" , "paper" , [ "a3" , "a4" , "a5" , "letter" , "legal" ] ] , [ "margin" , "number" , "margin_mm" , [ 0 , 100 ] ] , [ "pages" , "pages" ] ],
+    add_blank_pages: [ [ "where" , "choice" , "blank_where" , [ "each" , "start" , "end" , "after" , "even" ] ] , [ "count" , "number" , "blank_count" , [ 1 , 100 , 1 ] ] ,
+      [ "pages" , "text" , "blank_pages" , 500 ] ],
+    remove_blank_pages: [ [ "scans" , "check" , "blank_scans" ] ],
+    split_spreads: [ [ "cut" , "choice" , "spread_cut" , [ "wide" , "sides" , "stacked" ] ] , [ "right_first" , "check" , "spread_right_first" ] , [ "pages" , "pages" ] ],
+    n_up: [ [ "per_sheet" , "choice" , "per_sheet" , [ 2 , 4 , 6 , 8 , 9 , 16 ] ] , [ "size" , "choice" , "paper" , [ "a3" , "a4" , "a5" , "letter" , "legal" ] ] ,
+      [ "margin" , "number" , "margin_mm" , [ 0 , 50 ] , "sheet_help" ] , [ "border" , "check" , "sheet_border" ] ],
+    booklet: [ [ "size" , "choice" , "paper" , [ "a3" , "a4" , "letter" , "legal" ] , "booklet_help" ] , [ "margin" , "number" , "margin_mm" , [ 0 , 50 ] , "sheet_help" ] ,
+      [ "right_to_left" , "check" , "booklet_right_to_left" ] ],
+    page_numbers: [ [ "text" , "text" , "stamp_text" , 200 ] ,
+      [ "position" , "choice" , "stamp_position" , [ "bottom-center" , "bottom-right" , "bottom-left" , "top-center" , "top-right" , "top-left" ] ] ,
+      [ "start" , "number" , "stamp_start" , [ 0 , 1000000 , 1 ] ] , [ "size" , "number" , "stamp_size" , [ 4 , 72 ] ] , [ "margin" , "number" , "margin_mm" , [ 0 , 100 ] ] , [ "pages" , "pages" ] ],
+    add_watermark: [ [ "text" , "text" , "mark_text" , 100 ] , [ "direction" , "choice" , "mark_direction" , [ "diagonal" , "straight" ] ] ,
+      [ "color" , "choice" , "mark_color" , [ "gray" , "red" , "blue" , "black" ] ] , [ "opacity" , "number" , "mark_opacity" , [ 5 , 100 , 1 ] ] ,
+      [ "behind" , "check" , "mark_behind" ] , [ "pages" , "pages" ] ],
+    extract_images: [ [ "pages" , "pages" ] , [ "smallest" , "number" , "smallest" , [ 0 , 10000 , 1 ] ] ],
+    pdf_to_images: [ [ "format" , "choice" , "picture_format" , [ "jpg" , "png" ] ] , [ "dpi" , "number" , "picture_dpi" , [ 36 , 600 , 1 ] , "image_dpi_help" ] , [ "pages" , "pages" ] ],
+    edit_metadata: [ [ "title" , "text" , "detail_title" , 500 , "detail_help" ] , [ "author" , "text" , "detail_author" , 500 ] , [ "subject" , "text" , "detail_subject" , 500 ] ,
+      [ "keywords" , "text" , "detail_keywords" , 500 ] , [ "clear" , "check" , "detail_clear" ] ],
+    add_bookmarks: [ [ "outline" , "lines" , "outline" ] ],
+    clean: [ [ "details" , "check" , "clean_details" ] , [ "attachments" , "check" , "clean_attachments" ] , [ "scripts" , "check" , "clean_scripts" ] , [ "comments" , "check" , "clean_comments" ] ],
+  },
+
+  // What each of those needs before it can start: a language.yaml code under
+  // local.errors, or "".
+  missing( action , values ) {
+    if ( ( action === "page_numbers" || action === "add_watermark" ) && !values.text.trim() ) return "words_needed";
+    if ( action === "add_blank_pages" && values.where === "after" && !values.pages.trim() ) return "pages_needed";
+    if ( action === "edit_metadata" && !values.clear && ![ "title" , "author" , "subject" , "keywords" ].some( ( name ) => values[ name ].trim() ) ) return "details_needed";
+    if ( action === "add_bookmarks" && !values.outline.trim() ) return "bookmarks_needed";
+    if ( action === "clean" && !Object.values( values ).some( Boolean ) ) return "nothing_chosen";
+    return "";
+  },
+
+  formFields( action , chosen ) {
+    return this.forms[ action ].map( ( [ name , kind , word , more , help ] ) => {
+      if ( kind === "pages" ) {
+        return { name , label: I18n.get( "options.pages" ) , value: chosen[ name ] === "all" ? "" : chosen[ name ] , maxLength: 500 , placeholder: "1-3, 7, 10-" , help: I18n.get( "options.pages_help" ) };
+      }
+      const field = { name , label: I18n.get( "options." + word ) , value: chosen[ name ] , help: I18n.get( "options." + ( help || word + "_help" ) ) || undefined };
+      if ( kind === "check" ) return Object.assign( field , { type: "checkbox" } );
+      if ( kind === "number" ) return Object.assign( field , { type: "number" , required: true , min: more[ 0 ] , max: more[ 1 ] , step: more[ 2 ] || "any" } );
+      if ( kind === "text" ) return Object.assign( field , { maxLength: more } );
+      if ( kind === "lines" ) return Object.assign( field , { type: "textarea" , rows: 8 , placeholder: "1 Introduction\n5 Methods\n  6 Participants" } );
+      return Object.assign( field , { type: "select" , value: String( chosen[ name ] ) ,
+        options: more.map( ( value ) => ( { value: String( value ) , label: typeof value === "number" ? String( value ) : I18n.get( "options." + word + "_" + value ) } ) ) } );
+    } );
+  },
+
+  readForm( action , values ) {
+    const read = Object.fromEntries( this.forms[ action ].map( ( [ name , kind ] ) => {
+      const value = values[ name ];
+      if ( kind === "check" ) return [ name , Boolean( value ) ];
+      if ( kind === "pages" ) return [ name , String( value || "" ).trim() || "all" ];
+      return [ name , typeof this.defaults[ action ][ name ] === "number" ? Number( value ) : String( value || "" ) ];
+    } ) );
+    const missing = this.missing( action , read );
+    if ( missing ) throw new Error( I18n.get( "local.errors." + missing ) );
+    return read;
+  },
+
   // The tools a chain can hold, in the order its picker lists them.
-  chainable: [ "rotate" , "crop" , "extract_pages" , "delete_pages" , "split_bookmarks" , "split_pages" , "split_size" , "split_text" ,
-    "compress" , "grayscale" , "remove_watermarks" , "repair" , "extract_text" ],
+  chainable: [ "rotate" , "crop" , "resize_pages" , "reverse_pages" , "add_blank_pages" , "remove_blank_pages" , "split_spreads" , "n_up" , "booklet" ,
+    "extract_pages" , "delete_pages" , "split_bookmarks" , "split_pages" , "split_size" , "split_text" , "page_numbers" , "add_watermark" , "remove_watermarks" ,
+    "grayscale" , "edit_metadata" , "add_bookmarks" , "flatten" , "clean" , "compress" , "linearize" , "repair" ,
+    "extract_text" , "extract_images" , "pdf_to_images" , "extract_attachments" ],
 
   // Tools that make no PDF, so nothing can follow them in a chain.
-  last: [ "extract_text" ],
+  last: [ "extract_text" , "extract_images" , "pdf_to_images" , "extract_attachments" ],
 
   // Tools that join several files in one run: the fewest and the most
   // (Action.several). Their files are put in order first (js/arrange.js).
@@ -63,8 +148,10 @@ const ToolOptions = {
   },
 
   // Whether these options can run in this browser at all (compress's
-  // picture shrinking needs the server's Pillow).
+  // picture shrinking needs the server's Pillow, and drawing pages a canvas
+  // that works off the page).
   onDevice( action , options ) {
+    if ( action === "pdf_to_images" ) return typeof OffscreenCanvas === "function";
     if ( action === "compress" ) return this.merged( action , options ).level === "lossless";
     return Boolean( this.defaults[ action ] );
   },
@@ -102,6 +189,10 @@ const ToolOptions = {
         ? I18n.get( "actions.compress.summary_images" ).replace( "{dpi}" , chosen.image_dpi )
         : I18n.get( "actions.compress.summary_lossless" ) );
     }
+    const words = this.forms[ action ] ? I18n.get( "actions." + action + ".summary" ) : "";
+    if ( words ) {
+      return name + " · " + words.replace( /\{(\w+)\}/g , ( whole , key ) => key === "size" ? I18n.get( "options.paper_" + chosen.size ) : chosen[ key ] === undefined ? whole : String( chosen[ key ] ) );
+    }
     return name;
   },
 
@@ -110,6 +201,7 @@ const ToolOptions = {
   // (job.info.levels): a split then offers only levels they have.
   fields( action , options , jobs ) {
     const chosen = this.merged( action , options );
+    if ( this.forms[ action ] ) return this.formFields( action , chosen );
     if ( action === "split_bookmarks" ) {
       const known = jobs && jobs.length && jobs.every( ( job ) => job.info && job.info.levels );
       const depth = known ? Math.max( 1 , ...jobs.map( ( job ) => job.info.levels.length ) ) : this.chainLevels;
@@ -230,6 +322,7 @@ const ToolOptions = {
 
   // What the form answered, as the action's options.
   read( action , values ) {
+    if ( this.forms[ action ] ) return this.readForm( action , values );
     if ( action === "split_bookmarks" ) return Object.assign( {} , values , { level: Number( values.level ) } );
     if ( action === "extract_pages" || action === "delete_pages" ) return { pages: this.chosenPages( values.pages ) };
     if ( action === "split_pages" ) {

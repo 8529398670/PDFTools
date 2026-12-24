@@ -6,6 +6,8 @@
 //   node scripts/local_tool.js rotate book.pdf out/ '{"angle": 180}'
 //   node scripts/local_tool.js merge a.pdf out/ '{}' b.pdf c.pdf
 //
+// pdf_to_images is not here: it draws on a canvas, which node has none of.
+//
 // Prints { result , files: [ { name , pages , ... } ] } as JSON.
 const fs = require( "fs" );
 const path = require( "path" );
@@ -19,7 +21,7 @@ global.LocalPages = require( path.join( local , "pages.js" ) ).LocalPages;
 global.LocalCut = require( path.join( local , "cut.js" ) ).LocalCut;
 global.LocalSplitPages = require( path.join( local , "split_pages.js" ) ).LocalSplitPages;
 Object.assign( global , require( path.join( local , "wm_core.js" ) ) , require( path.join( local , "remove_watermarks.js" ) ) );
-for ( const name of [ "text" , "images_to_pdf" , "grey_jpeg" ] ) Object.assign( global , require( path.join( local , name + ".js" ) ) );
+for ( const name of [ "text" , "images_to_pdf" , "grey_jpeg" , "grayscale" , "drawing" ] ) Object.assign( global , require( path.join( local , name + ".js" ) ) );
 const TOOLS = {
   extract_pages: require( path.join( local , "extract_pages.js" ) ).LocalExtractPages,
   delete_pages: require( path.join( local , "delete_pages.js" ) ).LocalDeletePages,
@@ -38,6 +40,22 @@ const TOOLS = {
   protect: require( path.join( local , "protect.js" ) ).LocalProtect,
   unprotect: require( path.join( local , "unprotect.js" ) ).LocalUnprotect,
   repair: require( path.join( local , "repair.js" ) ).LocalRepair,
+  reverse_pages: require( path.join( local , "reverse_pages.js" ) ).LocalReverse,
+  add_blank_pages: require( path.join( local , "add_blank_pages.js" ) ).LocalAddBlank,
+  remove_blank_pages: require( path.join( local , "remove_blank_pages.js" ) ).LocalRemoveBlank,
+  resize_pages: require( path.join( local , "resize_pages.js" ) ).LocalResize,
+  split_spreads: require( path.join( local , "split_spreads.js" ) ).LocalSpreads,
+  n_up: require( path.join( local , "n_up.js" ) ).LocalNUp,
+  booklet: require( path.join( local , "n_up.js" ) ).LocalBooklet,
+  page_numbers: require( path.join( local , "page_numbers.js" ) ).LocalPageNumbers,
+  add_watermark: require( path.join( local , "add_watermark.js" ) ).LocalAddWatermark,
+  edit_metadata: require( path.join( local , "edit_metadata.js" ) ).LocalMetadata,
+  add_bookmarks: require( path.join( local , "add_bookmarks.js" ) ).LocalAddBookmarks,
+  flatten: require( path.join( local , "flatten.js" ) ).LocalFlatten,
+  clean: require( path.join( local , "clean.js" ) ).LocalClean,
+  linearize: require( path.join( local , "linearize.js" ) ).LocalLinearize,
+  extract_attachments: require( path.join( local , "extract_attachments.js" ) ).LocalAttachments,
+  extract_images: require( path.join( local , "extract_images.js" ) ).LocalExtractImages,
   remove_watermarks: { run: ( ...args ) => require( path.join( local , "remove_watermarks.js" ) ).LocalWatermarks.run( ...args ) },
 };
 

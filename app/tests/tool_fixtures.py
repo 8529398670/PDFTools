@@ -181,3 +181,56 @@ def damaged(source: bytes) -> dict[str, bytes]:
         "no-trailer": body,
         "no-catalog": body.replace(b"/Type /Catalog", b"/Type /Catalux"),
     }
+
+
+def layered_pdf(path: Path) -> None:
+    """Six pages 300 by 200 with one of everything a tool may have to carry
+    along or take out: 1 a link, a highlight and a drawing; 2 turned, with an
+    offset crop; 3 nothing but white; 4 a form field with no look of its own;
+    5 an empty scan; 6 a dark one. Fonts come from the page tree. It has
+    details, XMP, a script, two attachments and a bookmark."""
+    pdf = pikepdf.Pdf.new()
+    for _ in range(6):
+        pdf.add_blank_page(page_size=(300, 200))
+    font = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica, Encoding=Name.WinAnsiEncoding))
+    shared = pdf.make_indirect(Dictionary(Font=Dictionary(PtF0=font)))
+    for page in pdf.pages:
+        page.obj.Resources = shared
+    first, second, third, fourth, fifth, sixth = (page.obj for page in pdf.pages)
+    first.Contents = pdf.make_stream(b"BT /PtF0 12 Tf 20 150 Td (Left) Tj 150 0 Td (Right) Tj ET")
+    look = pdf.make_stream(b"1 1 0 rg 0 0 60 14 re f", Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 60, 14])
+    first.Annots = Array([pdf.make_indirect(one) for one in (
+        Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=[170, 145, 210, 165], P=first, Dest=[sixth, Name.Fit]),
+        Dictionary(Type=Name.Annot, Subtype=Name.Highlight, Rect=[20, 148, 80, 162], QuadPoints=[20, 162, 80, 162, 20, 148, 80, 148], AP=Dictionary(N=look)),
+        Dictionary(Type=Name.Annot, Subtype=Name.Ink, Rect=[200, 20, 280, 60], InkList=[[200, 20, 280, 60], [200, 60, 280, 20]]),
+        Dictionary(Type=Name.Annot, Subtype=Name.Link, Rect=[0, 0, 9, 9], A=Dictionary(S=Name.JavaScript, JS="app.alert(1)")),
+    )])
+    second.Rotate = 90
+    second.CropBox = [10, 20, 290, 180]
+    second.Contents = Array([pdf.make_stream(b"BT /PtF0 12 Tf 40 100 Td"), pdf.make_stream(b"(Turned) Tj ET 0 0 1 rg 20 30 40 40 re f")])
+    third.Contents = pdf.make_stream(b"1 1 1 rg 0 0 300 200 re f BT /PtF0 12 Tf 20 20 Td ( ) Tj ET q 1 g 5 5 10 10 re f Q")
+    field = pdf.make_indirect(Dictionary(Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, T="who", V="Ada", DA="/PtF0 12 Tf 0 g", Rect=[20, 20, 120, 40], F=4,
+                                         AA=Dictionary(F=Dictionary(S=Name.JavaScript, JS="app.alert(2)"))))
+    fourth.Annots = Array([field])
+    pdf.Root.AcroForm = Dictionary(Fields=[field], DR=Dictionary(Font=Dictionary(PtF0=font)), DA="/PtF0 12 Tf 0 g", NeedAppearances=True)
+    paper = Image.new("L", (80, 60), 250)
+    paper.putpixel((3, 3), 0)
+    fifth.Resources = Dictionary(XObject=Dictionary(Scan=_picture(pdf, jpeg(paper), 80, 60, Name.DeviceGray, Filter=Name.DCTDecode)))
+    fifth.Contents = pdf.make_stream(b"q 300 0 0 200 0 0 cm /Scan Do Q")
+    ink = Image.new("1", (80, 60), 1)
+    ink.paste(0, (10, 10, 40, 40))
+    scan = _picture(pdf, ink.tobytes(), 80, 60, Name.DeviceGray)
+    scan.BitsPerComponent = 1
+    sixth.Resources = Dictionary(XObject=Dictionary(Scan=scan))
+    sixth.Contents = pdf.make_stream(b"q 300 0 0 200 0 0 cm /Scan Do Q")
+    pdf.attachments["notes.txt"] = b"some notes"
+    pdf.attachments["data.bin"] = bytes(range(256))
+    pdf.Root.Names.JavaScript = Dictionary(Names=["start", pdf.make_indirect(Dictionary(S=Name.JavaScript, JS="app.alert(3)"))])
+    pdf.Root.OpenAction = Dictionary(S=Name.JavaScript, JS="app.alert(4)")
+    pdf.Root.Metadata = pdf.make_stream(b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/></x:xmpmeta>', Type=Name.Metadata, Subtype=Name.XML)
+    pdf.docinfo["/Title"] = "Layers"
+    pdf.docinfo["/Author"] = "Ada"
+    pdf.docinfo["/Producer"] = "A program"
+    with pdf.open_outline() as outline:
+        outline.root.append(pikepdf.OutlineItem("Second", 1))
+    pdf.save(path)

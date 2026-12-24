@@ -27,7 +27,11 @@ importScripts( "/vendor/qpdf/qpdf.js" , "/js/local/split_bookmarks.js" , "/js/lo
   "/js/local/split_size.js" , "/js/local/split_text.js" , "/js/local/extract_text.js" ,
   "/js/local/merge.js" , "/js/local/alternate_mix.js" , "/js/local/visual_combine.js" ,
   "/js/local/images_to_pdf.js" , "/js/local/grey_jpeg.js" , "/js/local/grayscale.js" ,
-  "/js/local/crop.js" , "/js/local/protect.js" , "/js/local/unprotect.js" , "/js/local/repair.js" );
+  "/js/local/crop.js" , "/js/local/protect.js" , "/js/local/unprotect.js" , "/js/local/repair.js" ,
+  "/js/local/drawing.js" , "/js/local/reverse_pages.js" , "/js/local/add_blank_pages.js" , "/js/local/remove_blank_pages.js" , "/js/local/resize_pages.js" ,
+  "/js/local/split_spreads.js" , "/js/local/n_up.js" , "/js/local/page_numbers.js" , "/js/local/add_watermark.js" , "/js/local/edit_metadata.js" ,
+  "/js/local/add_bookmarks.js" , "/js/local/flatten.js" , "/js/local/clean.js" , "/js/local/linearize.js" , "/js/local/extract_attachments.js" ,
+  "/js/local/extract_images.js" , "/js/local/pdf_to_images.js" );
 
 // Each tool's browser twin, by action name. run( qpdf , source , work ,
 // options , hooks , sourceName ) answers the action's result.
@@ -51,7 +55,27 @@ const TOOLS = {
   protect: ( ...args ) => LocalProtect.run( ...args ),
   unprotect: ( ...args ) => LocalUnprotect.run( ...args ),
   repair: ( ...args ) => LocalRepair.run( ...args ),
+  reverse_pages: ( ...args ) => LocalReverse.run( ...args ),
+  add_blank_pages: ( ...args ) => LocalAddBlank.run( ...args ),
+  remove_blank_pages: ( ...args ) => LocalRemoveBlank.run( ...args ),
+  resize_pages: ( ...args ) => LocalResize.run( ...args ),
+  split_spreads: ( ...args ) => LocalSpreads.run( ...args ),
+  n_up: ( ...args ) => LocalNUp.run( ...args ),
+  booklet: ( ...args ) => LocalBooklet.run( ...args ),
+  page_numbers: ( ...args ) => LocalPageNumbers.run( ...args ),
+  add_watermark: ( ...args ) => LocalAddWatermark.run( ...args ),
+  edit_metadata: ( ...args ) => LocalMetadata.run( ...args ),
+  add_bookmarks: ( ...args ) => LocalAddBookmarks.run( ...args ),
+  flatten: ( ...args ) => LocalFlatten.run( ...args ),
+  clean: ( ...args ) => LocalClean.run( ...args ),
+  linearize: ( ...args ) => LocalLinearize.run( ...args ),
+  extract_attachments: ( ...args ) => LocalAttachments.run( ...args ),
+  extract_images: ( ...args ) => LocalExtractImages.run( ...args ),
+  pdf_to_images: ( ...args ) => LocalPageImages.run( ...args ),
 };
+
+// What a file is, by its extension (files.OUTPUT_TYPES on the server).
+const TYPES = { pdf: "application/pdf" , txt: "text/plain" , jpg: "image/jpeg" , png: "image/png" , jp2: "image/jp2" };
 
 let qpdfReady = null;
 
@@ -151,7 +175,7 @@ async function runSteps( message ) {
                 const key = await disk.release( path );
                 postMessage( { type: "output" , name , meta , stored: [ message.job , key ] , size: disk.root.contents[ key ].size } );
               } else {
-                const blob = new Blob( [ bytesOf( FS , path ) ] , { type: /\.pdf$/i.test( name ) ? "application/pdf" : "text/plain" } );
+                const blob = new Blob( [ bytesOf( FS , path ) ] , { type: TYPES[ name.toLowerCase().split( "." ).pop() ] || "application/octet-stream" } );
                 FS.unlink( path );
                 postMessage( { type: "output" , name , meta , blob , size: blob.size } );
               }

@@ -201,9 +201,9 @@ const Runs = {
   // The run's files, listed in a row of their own under it.
   sectionsList( detail ) {
     const items = ( detail ? detail.files : [] ).map( ( file ) => Dom.el( "li" , { class: "list-group-item d-flex flex-wrap align-items-center gap-2 px-0" , children: [
-      Dom.el( "i" , { class: "bi " + ( /\.txt$/i.test( file.name ) ? "bi-file-earmark-text" : "bi-file-earmark-pdf" ) + " text-body-secondary" , attrs: { "aria-hidden": "true" } } ),
+      Dom.el( "i" , { class: "bi " + PdfLinks.icon( file.name ) + " text-body-secondary" , attrs: { "aria-hidden": "true" } } ),
       Dom.el( "span" , { class: "text-break flex-grow-1" , text: file.name } ),
-      Dom.el( "span" , { class: "small text-body-secondary text-nowrap" , text: I18n.get( "runs.section_pages" ).replace( "{count}" , file.pages ) } ),
+      Dom.el( "span" , { class: "small text-body-secondary text-nowrap" , text: file.pages ? I18n.get( "runs.section_pages" ).replace( "{count}" , file.pages ) : "" } ),
       Dom.el( "span" , { class: "small text-body-secondary text-nowrap" , text: Files.size( file.size ) } ),
       PdfLinks.link( Dom.el( "a" , { class: "btn btn-sm btn-outline-secondary" , attrs: { "data-label": "button" } } ) ,
         Api.fileViewPath( file.id ) , Api.fileDownloadPath( file.id ) , file.name ),

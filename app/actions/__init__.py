@@ -103,16 +103,22 @@ class Action:
 
 def _registry() -> dict[str, Action]:
     from app.actions import (
-        alternate_mix, compress, crop, delete_pages, extract_pages, extract_text, grayscale, images_to_pdf, merge,
-        protect, remove_watermarks, repair, rotate, split_bookmarks, split_pages, split_size, split_text, unprotect,
-        visual_combine,
+        add_blank_pages, add_bookmarks, add_watermark, alternate_mix, booklet, clean, compress, crop, delete_pages,
+        edit_metadata, extract_attachments, extract_images, extract_pages, extract_text, flatten, grayscale,
+        images_to_pdf, linearize, merge, n_up, page_numbers, pdf_to_images, protect, remove_blank_pages,
+        remove_watermarks, repair, resize_pages, reverse_pages, rotate, split_bookmarks, split_pages, split_size,
+        split_spreads, split_text, unprotect, visual_combine,
     )
 
     modules = (
         extract_pages, delete_pages, split_bookmarks, split_pages, split_size, split_text,
         alternate_mix, visual_combine, merge,
-        extract_text, grayscale, images_to_pdf,
-        rotate, compress, remove_watermarks, crop, protect, unprotect, repair,
+        rotate, crop, resize_pages, reverse_pages, add_blank_pages, remove_blank_pages, split_spreads, n_up, booklet,
+        page_numbers, add_watermark, remove_watermarks,
+        extract_text, extract_images, pdf_to_images, images_to_pdf, grayscale,
+        edit_metadata, add_bookmarks, flatten, extract_attachments,
+        protect, unprotect, clean,
+        compress, linearize, repair,
     )
     return {module.ACTION.name: module.ACTION for module in modules}
 
@@ -127,8 +133,12 @@ TOOL_IDS: tuple[str, ...] = (
     "chain",
     "extract_pages", "delete_pages", "split_bookmarks", "split_pages", "split_size", "split_text",
     "alternate_mix", "visual_combine", "merge",
-    "extract_text", "grayscale", "images_to_pdf",
-    "compress", "rotate", "remove_watermarks", "crop", "protect", "unprotect", "repair",
+    "rotate", "crop", "resize_pages", "reverse_pages", "add_blank_pages", "remove_blank_pages", "split_spreads", "n_up", "booklet",
+    "page_numbers", "add_watermark", "remove_watermarks",
+    "extract_text", "extract_images", "pdf_to_images", "images_to_pdf", "grayscale",
+    "edit_metadata", "add_bookmarks", "flatten", "extract_attachments",
+    "protect", "unprotect", "clean",
+    "compress", "linearize", "repair",
 )
 
 

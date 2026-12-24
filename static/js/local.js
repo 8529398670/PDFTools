@@ -946,6 +946,10 @@ const Local = {
     if ( action === "split_size" && result.over ) return [ I18n.get( "local.over" ).replace( "{count}" , result.over ) ];
     if ( action === "repair" ) return [ I18n.get( result.damaged ? "local.repaired" : "local.not_damaged" ) ];
     if ( action === "split_text" && result.found ) return [ I18n.get( "local.text_found" ).replace( "{count}" , result.found ) ];
+    if ( action === "remove_blank_pages" ) return [ I18n.get( result.removed ? "local.blank_removed" : "local.blank_none" ).replace( "{count}" , result.removed ) ];
+    if ( action === "clean" ) return [ I18n.get( result.removed ? "local.hidden_removed" : "local.hidden_none" ).replace( "{count}" , result.removed ) ];
+    if ( action === "extract_images" && result.skipped ) return [ I18n.get( "local.images_skipped" ).replace( "{count}" , result.skipped ) ];
+    if ( action === "split_spreads" && !result.cut ) return [ I18n.get( "local.spreads_none" ) ];
     return [];
   },
 
@@ -1048,10 +1052,10 @@ const Local = {
       const view = output.view || output.url;
       row.list.appendChild( Dom.el( "li" , { class: "row g-2 align-items-center mx-0 py-2 border-bottom" , children: [
         Dom.el( "div" , { class: "col-12 col-md d-flex gap-2 ps-0" , children: [
-          Dom.el( "i" , { class: "bi " + ( /\.txt$/i.test( output.name ) ? "bi-file-earmark-text" : "bi-file-earmark-pdf" ) + " text-body-secondary" , attrs: { "aria-hidden": "true" } } ),
+          Dom.el( "i" , { class: "bi " + PdfLinks.icon( output.name ) + " text-body-secondary" , attrs: { "aria-hidden": "true" } } ),
           PdfLinks.link( Dom.el( "a" , { class: "text-break" , text: output.name } ) , view , output.url , output.name ),
         ] } ),
-        Dom.el( "div" , { class: "col col-md-auto ps-0 text-body-secondary text-nowrap" , text: pages + " · " + Files.size( output.size ) } ),
+        Dom.el( "div" , { class: "col col-md-auto ps-0 text-body-secondary text-nowrap" , text: ( ( output.meta || output ).pages === 0 ? "" : pages + " · " ) + Files.size( output.size ) } ),
         Dom.el( "div" , { class: "col-auto pe-0" , children: [
           PdfLinks.link( Dom.el( "a" , { class: "btn btn-sm btn-outline-primary" , attrs: { "data-label": "button" , title: output.name } } ) , view , output.url , output.name ),
         ] } ),

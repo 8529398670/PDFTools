@@ -8,7 +8,10 @@ pikepdf and the command line can order objects differently.
   .venv/bin/python scripts/check_local_tools.py            # built-in test book
   .venv/bin/python scripts/check_local_tools.py a.pdf ...  # and these too
 
-A long PDF takes a while to split page by page; give each its own run.
+  .venv/bin/python scripts/check_local_tools.py --part 1/3 # a third of the cases
+
+A long PDF takes a while to split page by page; give each its own run. Parts
+do not depend on each other, so they can run side by side.
 
 Exits 1 if anything differs, saying what.
 """
@@ -26,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import pikepdf  # noqa: E402
+from PIL import Image  # noqa: E402
 
 from app.actions import ACTIONS, ActionError, Context, Source, parse_options  # noqa: E402
 from app.tests import tool_fixtures as make  # noqa: E402
@@ -50,6 +54,23 @@ CASES = [
     ("merge", {}),
     ("repair", {}),
     ("protect", {"open_password": "s\u00e9same", "allow_copy": False}),
+    ("reverse_pages", {}),
+    ("add_blank_pages", {}),
+    ("add_blank_pages", {"where": "after", "pages": "2, 5", "count": 2}),
+    ("remove_blank_pages", {}),
+    ("resize_pages", {}),
+    ("split_spreads", {"cut": "sides"}),
+    ("n_up", {"per_sheet": 4}),
+    ("booklet", {}),
+    ("page_numbers", {}),
+    ("add_watermark", {"text": "DRAFT"}),
+    ("edit_metadata", {"title": "New"}),
+    ("add_bookmarks", {"outline": "1 One\n  2 Two"}),
+    ("flatten", {}),
+    ("clean", {}),
+    ("linearize", {}),
+    ("extract_attachments", {}),
+    ("extract_images", {}),
 ]
 # The largest difference between two grey JPEGs of the same picture: the two
 # engines do not share an encoder.
@@ -58,13 +79,14 @@ JPEG_SLACK = 24
 
 def fixture_cases(folder: Path) -> list[tuple[str, dict, list[Path]]]:
     """Cases with files made for them: (tool, options, files)."""
-    names = ("one", "two", "colour", "text", "heavy", "plain", "locked", "junk")
-    one, two, colour, text, heavy, plain, locked, junk = (folder / f"{name}.pdf" for name in names)
+    names = ("one", "two", "colour", "text", "heavy", "plain", "locked", "junk", "layers")
+    one, two, colour, text, heavy, plain, locked, junk, layers = (folder / f"{name}.pdf" for name in names)
     make.numbered_pdf(one, 1, 4, "Inside")
     make.numbered_pdf(two, 11, 2)
     make.colour_pdf(colour)
     make.text_pdf(text)
     make.heavy_pdf(heavy)
+    make.layered_pdf(layers)
     with pikepdf.open(one) as pdf:
         pdf.save(plain, object_stream_mode=pikepdf.ObjectStreamMode.disable)
         pdf.save(locked, encryption=pikepdf.Encryption(user="open me", owner="owner", R=6))
@@ -94,6 +116,29 @@ def fixture_cases(folder: Path) -> list[tuple[str, dict, list[Path]]]:
         ("unprotect", {"password": "owner"}, [locked]), ("unprotect", {"password": "x"}, [one]),
         ("repair", {}, [one]), ("repair", {}, [junk]), ("repair", {}, [locked]),
         *(("repair", {}, [path]) for path in broken),
+        ("reverse_pages", {}, [layers]), ("flatten", {}, [layers]), ("linearize", {}, [layers]),
+        *(("add_blank_pages", {"where": where, "count": 2}, [layers]) for where in ("each", "start", "end", "even", "after")),
+        ("add_blank_pages", {"where": "even"}, [text]),
+        ("remove_blank_pages", {}, [layers]), ("remove_blank_pages", {"scans": False}, [layers]), ("remove_blank_pages", {}, [text]),
+        ("remove_blank_pages", {}, [one]), ("remove_blank_pages", {}, [colour]),
+        ("resize_pages", {"size": "letter", "margin": 10}, [layers]), ("resize_pages", {"size": "a5", "margin": 100}, [layers]),
+        ("resize_pages", {"size": "a3", "pages": "2"}, [layers]),
+        *(("split_spreads", {"cut": cut, "right_first": right}, [layers]) for cut in ("wide", "sides", "stacked") for right in (False, True)),
+        *(("n_up", {"per_sheet": count, "border": True}, [layers]) for count in (2, 4, 6, 9)), ("n_up", {"size": "letter", "margin": 0}, [text]),
+        ("booklet", {}, [layers]), ("booklet", {"right_to_left": True, "size": "letter"}, [text]), ("booklet", {"margin": 50, "size": "a4"}, [colour]),
+        *(("page_numbers", {"text": "\u2013 {page} / {pages} \u00e9", "position": f"{up}-{side}", "start": 7, "pages": "2-"}, [layers])
+          for up in ("top", "bottom") for side in ("left", "center", "right")),
+        ("page_numbers", {"text": " "}, [one]), ("page_numbers", {"text": "\u0416"}, [one]), ("page_numbers", {"size": 10.5, "margin": 0}, [text]),
+        ("add_watermark", {}, [one]), ("add_watermark", {"text": "Draft copy", "color": "red", "opacity": 40}, [layers]),
+        ("add_watermark", {"text": "A", "direction": "straight", "behind": True, "pages": "2"}, [layers]),
+        ("edit_metadata", {}, [layers]), ("edit_metadata", {"title": "\u0416 (x) \\", "keywords": "a, b"}, [layers]),
+        ("edit_metadata", {"author": "Bo", "clear": True}, [layers]), ("edit_metadata", {"title": "First"}, [one]),
+        ("add_bookmarks", {"outline": "1 One\n  2 Tw\u00f6 \u0416\n    3 Three\n  3 Again\n\n4 Four"}, [one]), ("add_bookmarks", {"outline": "2 Only"}, [layers]),
+        ("add_bookmarks", {}, [one]), ("add_bookmarks", {"outline": "One 1"}, [one]), ("add_bookmarks", {"outline": "9 Nine"}, [one]),
+        ("clean", {}, [layers]), ("clean", {"comments": True}, [layers]), ("clean", {"details": False, "attachments": False}, [layers]),
+        ("clean", {"details": False, "attachments": False, "scripts": False}, [layers]),
+        ("extract_attachments", {}, [layers]),
+        ("extract_images", {"smallest": 0}, [colour]), ("extract_images", {}, [colour]), ("extract_images", {"pages": "5-"}, [layers]), ("extract_images", {}, [one]),
     ]
 
 
@@ -146,7 +191,7 @@ def local_run(tool: str, sources: list[Path], out: Path, options: dict) -> dict:
     return made
 
 
-def drawn(page: pikepdf.Page) -> list:
+def drawn(page: pikepdf.Page | pikepdf.Object) -> list:
     """A page's instructions, its numbers as numbers: 0.5 and .5 are one."""
     def plain(value: object) -> object:
         if isinstance(value, pikepdf.Array):
@@ -156,7 +201,7 @@ def drawn(page: pikepdf.Page) -> list:
         except (TypeError, ValueError):
             return bytes(value).hex() if isinstance(value, pikepdf.String) else str(value)
 
-    if "/Contents" not in page.obj:
+    if isinstance(page, pikepdf.Page) and "/Contents" not in page.obj:
         return []
     return [[str(one.operator), *(["inline"] if str(one.operator) == "INLINE IMAGE" else map(plain, one.operands))]
             for one in pikepdf.parse_content_stream(page)]
@@ -192,8 +237,11 @@ def close(a: object, b: object) -> bool:
 
 
 def summary(path: Path, password: str) -> dict:
-    if path.suffix == ".txt":
-        return {"text": path.read_text()}
+    if path.suffix == ".png":
+        with Image.open(path) as picture:
+            return {"kind": [picture.mode, *picture.size], "pixels": picture.convert("RGB").tobytes()}
+    if path.suffix != ".pdf":
+        return {"bytes": path.read_bytes().hex()}
     with pikepdf.open(path, password=password) as pdf:
         numbers = {page.obj.objgen: index for index, page in enumerate(pdf.pages)}
 
@@ -204,7 +252,21 @@ def summary(path: Path, password: str) -> dict:
         def marks(items: list) -> list:
             return [[item.title, where(item.destination), marks(item.children)] for item in items]
 
+        def look(annot: pikepdf.Object) -> object:
+            return [str(annot.get("/Subtype")), "/AA" in annot, "/A" in annot, *(
+                [round(float(one), 2) for one in annot[key]] for key in ("/Rect", "/QuadPoints") if key in annot)]
+
+        def forms(page: pikepdf.Page) -> list:
+            group = (page.obj.get("/Resources") or {}).get("/XObject") or {}
+            return [[name, drawn(form), [round(float(one), 2) for one in form.BBox]] for name, form in group.items() if form.get("/Subtype") == pikepdf.Name.Form]
+
         return {
+            "info": {key: str(value) for key, value in (pdf.trailer.get("/Info") or {}).items()},
+            "root": sorted(key for key in pdf.Root.keys() if key != "/Pages"),
+            "names": sorted((pdf.Root.get("/Names") or {}).keys()),
+            "linearized": pdf.is_linearized,
+            "annotations": [[look(annot) for annot in page.obj.get("/Annots", [])] for page in pdf.pages],
+            "forms": [forms(page) for page in pdf.pages],
             "title": str(pdf.docinfo.get("/Title", "")),
             "links": [[where(annot.get("/Dest")) for annot in page.obj.get("/Annots", [])] for page in pdf.pages],
             "colours": [[[round(float(one), 3) for one in annot.get(key, [])] for key in ("/C", "/IC")]
@@ -247,15 +309,21 @@ def compare(tool: str, sources: list[Path], options: dict, work: Path) -> str:
 
 
 def main() -> None:
+    arguments = sys.argv[1:]
+    part, parts = 1, 1
+    if arguments[:1] == ["--part"]:
+        part, parts = (int(number) for number in arguments[1].split("/"))
+        arguments = arguments[2:]
     with tempfile.TemporaryDirectory() as temp:
         temp_dir = Path(temp)
         books = [temp_dir / "book.pdf"]
         make_book(books[0])
         make_book(temp_dir / "second.pdf")
-        books += [Path(arg).resolve() for arg in sys.argv[1:]]
+        books += [Path(arg).resolve() for arg in arguments]
         cases = [(tool, options, [book, temp_dir / "second.pdf"] if tool == "merge" else [book]) for book in books for tool, options in CASES]
         (temp_dir / "made").mkdir()
         cases += fixture_cases(temp_dir / "made")
+        cases = cases[part - 1::parts]
         with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
             jobs = [pool.submit(compare, tool, files, options, temp_dir / f"run-{index}") for index, (tool, options, files) in enumerate(cases)]
         failed = [str(job.exception()) for job in jobs if job.exception() is not None]

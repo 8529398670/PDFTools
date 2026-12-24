@@ -37,7 +37,7 @@ from app.mcp.registry import Call , Refusal
 
 # What every client is told when it connects (initialize's instructions): the
 # tools are the API, but a PDF's bytes never go through them.
-INSTRUCTIONS = """PDFTools does things to PDFs: extract or delete pages, split (by bookmarks, pages, size or text), merge, interleave, combine page by page, extract text, turn grey, crop, rotate, compress, remove watermarks, protect with or remove a password, repair, make a PDF from pictures, and chains of these.
+INSTRUCTIONS = """PDFTools does things to PDFs: extract or delete pages, split (by bookmarks, pages, size or text), merge, interleave, combine page by page, extract text, pictures or attachments, draw pages as pictures, make a PDF from pictures, turn grey, crop, rotate, resize, reverse, add or remove blank pages, split double pages, lay several pages on a sheet or make a booklet, write page numbers, headers, footers or a watermark, remove watermarks, edit details and bookmarks, flatten, remove hidden data, protect with or remove a password, compress, order for fast web view, repair, and chains of these.
 
 File bytes never travel through MCP. Send and fetch them over plain HTTP, with the same `Authorization: Bearer <key>` header this connection uses:
 

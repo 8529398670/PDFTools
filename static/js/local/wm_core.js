@@ -182,6 +182,15 @@ class WmPdf {
     return ref;
   }
 
+  // A new object that is not a stream: its reference.
+  add( value ) {
+    const ref = ( ++this.next ) + " 0 R";
+    this.objects[ "obj:" + ref ] = { value };
+    this.adopt( value , ref );
+    this.changed.add( ref );
+    return ref;
+  }
+
   // A stream's data from a file in qpdf's file system, already packed the way
   // its dictionary's /Filter says.
   setFile( ref , file ) {
@@ -223,6 +232,7 @@ class WmPdf {
         out[ "obj:" + ref ] = { value: found.value };
       }
     }
+    if ( this.trailerChanged ) out.trailer = this.objects.trailer;
     return { qpdf: [ {
       jsonversion: 2,
       pushedinheritedpageresources: this.header.pushedinheritedpageresources,
