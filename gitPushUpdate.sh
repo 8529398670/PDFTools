@@ -40,6 +40,14 @@ if git remote get-url origin >/dev/null 2>&1; then
 else
 	git remote add origin "$Remote"
 fi
+
+# Build the image here and send it to the deployment computer before the push,
+# so its autodeploy finds it ready. A build that fails stops the push.
+if ! docker/ship.sh; then
+	echo "Not pushed. Fix the build and run this again."
+	exit 1
+fi
+
 git push origin --tags --force
 # Whichever of master or main this repo uses.
 git push origin "$(git branch --show-current)"

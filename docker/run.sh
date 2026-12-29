@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build (via docker/lib.sh) and run the container.
+# Build (via docker/lib.sh) and run the container. If docker/ship.sh sent an
+# image for this commit, that one is used and nothing is built.
 #
 # There is deliberately no docker-compose here. This app is one container, so
 # compose would add a second configuration format that hides the same flags
@@ -295,6 +296,7 @@ docker run -d \
 # Running is not the same as working: wait for the image's own healthcheck
 # (wait_healthy in docker/lib.sh), and show why if it never passes.
 wait_healthy
+prune_shipped_images
 
 mkdir -p .run
 printf '%s\n' "$DOCKER_SETTINGS" > "$DOCKER_LAST"
@@ -305,6 +307,7 @@ printf '%s\n' "$DOCKER_SETTINGS" > "$DOCKER_LAST"
 WORKER_NOTE="off (files.separate_worker is false: the server runs actions itself)"
 if [ "$docker_worker" = "true" ]; then
   if build_worker_image && start_worker && wait_worker_healthy; then
+    prune_shipped_images worker
     WORKER_NOTE="${docker_worker_container} (${docker_worker_cpus} CPUs, ${docker_worker_memory}): docker logs -f ${docker_worker_container}"
   else
     WORKER_NOTE="FAILED (above): runs wait in the queue until a worker starts"
